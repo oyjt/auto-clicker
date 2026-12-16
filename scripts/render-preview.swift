@@ -16,10 +16,15 @@ struct Preview {
             if let originalAppearance { defaults.set(originalAppearance, forKey: "appearance") } else { defaults.removeObject(forKey: "appearance") }
             if let originalLanguage { defaults.set(originalLanguage, forKey: "language") } else { defaults.removeObject(forKey: "language") }
         }
-        let engine = ClickEngine()
+        let suite = "preview." + UUID().uuidString
+        let previewDefaults = UserDefaults(suiteName: suite)!
+        defer { previewDefaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: previewDefaults)
         let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         for (name, page, appearance, language) in [
+            ("pointer-dark-en", "workspace", AppearanceMode.dark, AppLanguage.en),
+            ("pointer-light-zh", "workspace", .light, .zh),
             ("workspace-light-zh", "workspace", AppearanceMode.light, AppLanguage.zh),
             ("workspace-dark-en", "workspace", .dark, .en),
             ("workspace-paused-zh", "workspace", .light, .zh),
@@ -29,6 +34,7 @@ struct Preview {
             ("timing-light-zh", "timing", .light, .zh)
         ] {
             engine.page = page; engine.appearance = appearance; engine.language = language
+            engine.followsPointer = name.hasPrefix("pointer")
             engine.paused = name.contains("paused")
             engine.enabled = engine.paused
             engine.completedClicks = engine.paused ? 12 : 0
@@ -45,6 +51,7 @@ struct Preview {
             try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name + ".png"))
             window.orderOut(nil)
         }
+        engine.followsPointer = false
         engine.language = .zh
         for (name, running, paused, appearance) in [
             ("toolbar-ready", false, false, AppearanceMode.light),
@@ -52,6 +59,8 @@ struct Preview {
             ("toolbar-paused", false, true, .light),
             ("toolbar-dark", true, false, .dark)
         ] {
+            engine.language = appearance == .dark ? .en : .zh
+            engine.completedClicks = running || paused ? 1286 : 0
             engine.appearance = appearance
             engine.running = running
             engine.paused = paused
@@ -73,6 +82,7 @@ struct Preview {
                 try targetImage.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(running ? "target-running.png" : "target-ready.png"))
             }
         }
+        engine.language = .zh
         engine.paused = false
         engine.appearance = .light
         engine.running = false

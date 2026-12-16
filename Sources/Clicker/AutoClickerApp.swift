@@ -28,8 +28,8 @@ struct AutoClickerApp: App {
                 Button(engine.runActionTitle) { engine.toggleRunning() }
                 Button(engine.t("停止并重置", "Stop & reset")) { engine.stop() }.disabled(!engine.running && !engine.paused)
                 Divider()
-                Button(engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(engine.running || engine.plan.points.count >= 50)
-                Button(engine.targetsVisible ? engine.t("隐藏点击位置", "Hide targets") : engine.t("显示点击位置", "Show targets")) { engine.overlays?.toggleVisibility() }
+                Button(engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(engine.followsPointer || engine.running || engine.plan.points.count >= 50)
+                if !engine.followsPointer { Button(engine.targetsVisible ? engine.t("隐藏点击位置", "Hide targets") : engine.t("显示点击位置", "Show targets")) { engine.overlays?.toggleVisibility() } }
             }
         }
     }
@@ -39,6 +39,7 @@ struct AutoClickerApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var engine: ClickEngine?
     private var escapeHotkey: EventHotKeyRef?
+    private var captureHotkey: EventHotKeyRef?
     private var hotkey: EventHotKeyRef?
     private var handler: EventHandlerRef?
     private var statusItem: NSStatusItem?
@@ -49,22 +50,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.overlays = OverlayController(engine: engine)
         engine.applyAppearance()
         NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) })?.identifier = NSUserInterfaceItemIdentifier("main")
-        var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        var types = [kEventHotKeyPressed, kEventHotKeyReleased].map {
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
+        }
         let installed = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
             guard let context else { return OSStatus(eventNotHandledErr) }
             let delegate = Unmanaged<AppDelegate>.fromOpaque(context).takeUnretainedValue()
             var hotkeyID = EventHotKeyID(signature: 0, id: 0)
             guard let event = event else { return OSStatus(eventNotHandledErr) }
             guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &hotkeyID) == noErr else { return OSStatus(eventNotHandledErr) }
+            guard hotkeyID.signature == 0x4155434C else { return OSStatus(eventNotHandledErr) }
             let identifier = hotkeyID.id
-            Task { @MainActor in
-                if identifier == 2 { delegate.engine?.stop() }
-                else { delegate.engine?.toggleRunning() }
+            let pressed = GetEventKind(event) == UInt32(kEventHotKeyPressed)
+            MainActor.assumeIsolated {
+                guard let engine = delegate.engine else { return }
+                switch identifier {
+                case 1: engine.handleRunKey(pressed: pressed)
+                case 2 where pressed: engine.stop()
+                case 3 where pressed: engine.addPoint(at: NSEvent.mouseLocation)
+                default: break
+                }
             }
             return noErr
-        }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
-        let registered = RegisterEventHotKey(UInt32(kVK_Space), UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x4155434C, id: 1), GetApplicationEventTarget(), 0, &hotkey)
-        if installed != noErr || registered != noErr {
+        }, 2, &types, Unmanaged.passUnretained(self).toOpaque(), &handler)
+        engine.registerKey = { [weak self] key, capture in
+            guard installed == noErr, let self else { return false }
+            return self.register(key, capture: capture)
+        }
+        let runOK = engine.registerKey?(engine.runKey, false)
+        let captureOK = engine.registerKey?(engine.captureKey, true)
+        if runOK != true || captureOK != true {
             engine.message = engine.t("全局快捷键被占用，请通过悬浮栏或菜单栏停止。", "The global shortcut is unavailable. Use the floating toolbar or menu bar to stop.")
         }
         engine.onRunningChanged = { [weak self] running in self?.updateEscapeHotkey(running) }
@@ -73,6 +88,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.target = self
         item.button?.action = #selector(openStatusMenu)
         statusItem = item
+    }
+
+    private func register(_ key: Shortcut, capture: Bool) -> Bool {
+        guard let index = Shortcut.keys.firstIndex(of: key.key) else { return false }
+        var flags = 0
+        if key.modifier.contains("⌃") { flags |= controlKey }
+        if key.modifier.contains("⌥") { flags |= optionKey }
+        if key.modifier.contains("⇧") { flags |= shiftKey }
+        if key.modifier.contains("⌘") { flags |= cmdKey }
+        var ref: EventHotKeyRef?
+        let id = EventHotKeyID(signature: 0x4155434C, id: capture ? 3 : 1)
+        // ANSI key codes skip the ISO-only section key at 0x0A.
+        let code = UInt32(index < 10 ? index : index + 1)
+        guard RegisterEventHotKey(code, UInt32(flags), id, GetApplicationEventTarget(), 0, &ref) == noErr else { return false }
+        if let old = capture ? captureHotkey : hotkey { UnregisterEventHotKey(old) }
+        if capture { captureHotkey = ref } else { hotkey = ref }
+        return true
     }
 
     @objc private func openStatusMenu() {
@@ -119,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine?.stop()
         engine?.save()
         if let hotkey { UnregisterEventHotKey(hotkey) }
+        if let captureHotkey { UnregisterEventHotKey(captureHotkey) }
         if let handler { RemoveEventHandler(handler) }
     }
 }

@@ -92,7 +92,7 @@ final class OverlayController {
         if let control {
             control.setFrameOrigin(availableOrigin(saved: [Double(control.frame.minX), Double(control.frame.minY)]))
         }
-        if engine.running { editor?.close() }
+        if engine.running || engine.followsPointer { editor?.close() }
         let ids = Set(engine.plan.points.map(\.id))
         for id in Array(targets.keys) where !ids.contains(id) {
             targets.removeValue(forKey: id)?.close()
@@ -110,7 +110,7 @@ final class OverlayController {
             }
             panel.setFrameOrigin(CGPoint(x: point.x - 32, y: point.y - 32))
             panel.ignoresMouseEvents = engine.running
-            if engine.enabled && engine.targetsVisible { panel.orderFrontRegardless() }
+            if !engine.followsPointer && engine.enabled && engine.targetsVisible { panel.orderFrontRegardless() }
             else { panel.orderOut(nil) }
         }
         control?.appearance = NSApp.appearance
@@ -178,9 +178,23 @@ struct FloatingControls: View {
                 .frame(width: 24, height: 32).help(engine.t("拖动操作栏，运行时会自动暂停", "Drag toolbar; pauses clicking while you move it"))
             control(engine.runSymbol, engine.runActionTitle, primary: true) { engine.toggleRunning() }
             separator
+            if engine.running || engine.paused {
+                VStack(spacing: 1) {
+                    Text(engine.statusTitle).font(.caption2).foregroundStyle(engine.running ? ClickerTheme.accent : .orange)
+                    Text(engine.t("\(engine.completedClicks) 次", "\(engine.completedClicks) actions")).monospacedDigit().font(.caption)
+                }.frame(width: 66).lineLimit(1).minimumScaleFactor(0.7)
+                if engine.paused && engine.followsPointer {
+                    control("stop.fill", engine.t("停止并重置", "Stop & reset")) { engine.stop() }
+                }
+            } else if engine.followsPointer {
+                Text(engine.t("跟随鼠标", "Follow pointer")).font(.caption).frame(width: 100)
+            } else {
             control("plus", engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(engine.running || engine.plan.points.count >= 50)
             control("minus", engine.t("删除选中位置", "Remove selected target")) { engine.deletePoint() }.disabled(engine.running || engine.plan.points.count <= 1)
+            }
+            if !engine.followsPointer {
             control(engine.visibilitySymbol, engine.targetsVisible ? engine.t("隐藏点击位置", "Hide targets") : engine.t("显示点击位置", "Show targets")) { controller.toggleVisibility() }
+            }
             control("slider.horizontal.3", engine.t("打开设置", "Open settings")) { controller.showSettings() }
             separator
             control("xmark", engine.t("停止并关闭悬浮控制", "Stop and close controls")) { engine.setEnabled(false) }

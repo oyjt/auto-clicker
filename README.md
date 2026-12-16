@@ -53,11 +53,18 @@ Drag the six-dot handle to move the toolbar; its position is remembered. Moving 
 or opening settings pauses an active run. Hiding target markers keeps clicking;
 closing the controls stops and resets the session.
 
+Choose **Fixed targets** to run the numbered sequence or **Follow pointer** to left-click at the current pointer using the default delay and hold duration. Switching modes resets progress and keeps your fixed targets. In pointer mode, start with the keyboard to avoid clicking where the play button was.
+
+In **App settings**, choose the modifiers and key for each shortcut. Enable **Hold shortcut to run** to pause on release. Toolbar buttons still toggle playback. An unavailable combination leaves the previous binding in place.
+
+The toolbar shows completed actions during playback and pause. A double-click counts as one action. If the toolbar blocks a target, move it away and resume. No step is skipped.
+
 ### Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
 | Control + Option + Space | Start, pause or resume globally |
+| Control + Option + A | Add a fixed target at the pointer while idle or paused |
 | Escape | Stop and reset while running, when the global key is available |
 | Command + , | Open settings |
 

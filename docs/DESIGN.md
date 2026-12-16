@@ -120,3 +120,7 @@ Motion uses 200ms ease-out for target-row state and 180ms ease-out for toolbar r
 - Don't describe offscreen previews as verification of live window chrome, tab chrome or material composition.
 
 Evidence: `Sources/Clicker/ClickerTheme.swift`, `MainView.swift`, `PointEditor.swift`, `OverlayController.swift`, `Preferences.swift`, `ClickEngine.swift` and `AutoClickerApp.swift`; offscreen previews `docs/previews/workspace-light-zh.png`, `workspace-dark-en.png`, `workspace-paused-zh.png`, `toolbar-ready.png` and `toolbar-running.png`. The local native desktop service is unavailable; live shortcuts, mouse delivery and material compositing remain unverified. No approved comp exists, and web-only design detectors do not apply to this native application. The sidecar records native metadata; it supplies no fabricated HTML/CSS replicas of AppKit controls.
+
+## Pointer mode and shortcuts
+
+The workspace uses a segmented Fixed targets / Follow pointer picker. Follow mode hides the retained targets. Running and paused controls replace add/remove with status and an action counter. Settings pair modifier and key pickers for each shortcut. The run shortcut defaults to ⌃⌥Space and optionally pauses on release.

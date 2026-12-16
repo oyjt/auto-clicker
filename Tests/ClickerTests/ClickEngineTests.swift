@@ -1,4 +1,5 @@
 import XCTest
+import ClickerCore
 @testable import Clicker
 
 final class ClickEngineTests: XCTestCase {
@@ -65,4 +66,52 @@ final class ClickEngineTests: XCTestCase {
         XCTAssertEqual(engine.visibilitySymbol, "eye")
     }
 
+
+    @MainActor
+    func testFiftyDistinctPositionsAndFollowIsolation() async throws {
+        let suite = "ClickerTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults)
+        engine.plan.points = []
+        for _ in 0..<50 {
+            let pos = try XCTUnwrap(engine.freePosition(in: CGRect(x: -1024, y: 0, width: 1024, height: 768)))
+            XCTAssertFalse(engine.plan.points.contains { hypot($0.x - pos.x, $0.y - pos.y) < 64 })
+            engine.plan.points.append(ClickPoint(x: pos.x, y: pos.y))
+        }
+        let fixed = engine.plan
+        engine.followsPointer = true
+        XCTAssertEqual(engine.executionPlan.points.count, 1)
+        engine.followsPointer = false
+        XCTAssertEqual(engine.executionPlan, fixed)
+    }
+
+    @MainActor
+    func testBlockedClickPausesWithoutCounting() async {
+        let engine = ClickEngine()
+        engine.running = true
+        engine.completedClicks = 4
+        XCTAssertTrue(engine.checkObstruction(true))
+        XCTAssertTrue(engine.paused)
+        XCTAssertFalse(engine.running)
+        XCTAssertEqual(engine.completedClicks, 4)
+        XCTAssertNotNil(engine.message)
+    }
+
+    @MainActor
+    func testShortcutConflictAndPersistence() async throws {
+        let suite = "ClickerTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults)
+        let key = Shortcut(modifier: "⌥⌘", key: "K")
+        engine.registerKey = { _, _ in false }
+        engine.changeKey(key, capture: false)
+        XCTAssertEqual(engine.runKey, .run)
+        engine.registerKey = { _, _ in true }
+        engine.changeKey(key, capture: false)
+        engine.changeKey(key, capture: true)
+        XCTAssertEqual(engine.captureKey, .capture)
+        XCTAssertEqual(ClickEngine(defaults: defaults).runKey, key)
+    }
 }

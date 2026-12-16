@@ -23,3 +23,19 @@ extension ClickEngine {
         overlays?.refresh()
     }
 }
+
+struct Shortcut: Equatable {
+    // ANSI hardware order. The ISO section key at 0x0A is omitted.
+    static let keys = Array("ASDFHGZXCVBQWERYT123465=97-80]OU[IP").map(String.init) + ["Return","L","J","'","K",";","\\",",","/","N","M",".","Tab","Space"]
+    static let modifiers = ["⌃⌥", "⌃⇧", "⌥⇧", "⌥⌘", "⌃⌘", "⌃⌥⌘"]
+    static let run = Shortcut(modifier: "⌃⌥", key: "Space")
+    static let capture = Shortcut(modifier: "⌃⌥", key: "A")
+    var modifier: String
+    var key: String
+    var value: String { modifier + " " + key }
+    static func load(_ value: String?) -> Shortcut? {
+        guard let parts = value?.components(separatedBy: " "), parts.count == 2,
+              modifiers.contains(parts[0]), keys.contains(parts[1]) else { return nil }
+        return Shortcut(modifier: parts[0], key: parts[1])
+    }
+}

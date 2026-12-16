@@ -48,8 +48,8 @@ struct MainView: View {
             Spacer()
             VStack(alignment: .leading, spacing: 9) {
                 Label(engine.t("键盘优先", "Stay in control"), systemImage: "keyboard").font(.system(size: 11, weight: .medium))
-                Text("⌃ ⌥ Space").font(.system(size: 12, weight: .medium, design: .monospaced))
-                Text(engine.t("开始 / 暂停 / 继续", "Start / pause / resume"))
+                Text(engine.runKey.value).font(.system(size: 12, weight: .medium, design: .monospaced))
+                Text(engine.holdToRun ? engine.t("按住运行，松开暂停", "Hold to run, release to pause") : engine.t("开始 / 暂停 / 继续", "Start / pause / resume"))
                     .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }.padding(16)
         }
@@ -94,7 +94,7 @@ struct MainView: View {
                         Text(engine.statusTitle).font(.system(size: 18, weight: .semibold))
                         Text(engine.paused
                             ? engine.t("进度已保留，准备好后继续。", "Your progress is saved. Resume when you are ready.")
-                            : engine.t("按编号顺序点击，隐藏标记也不影响执行。", "Click in numbered order, even with targets hidden."))
+                            : engine.followsPointer ? engine.t("在鼠标当前位置单击，使用默认延迟和按住时长。", "Left-click at the pointer using the default delay and hold duration.") : engine.t("按编号顺序点击，隐藏标记也不影响执行。", "Click in numbered order, even with targets hidden."))
                             .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
@@ -107,7 +107,7 @@ struct MainView: View {
                         .controlSize(.large).disabled(!engine.running && !engine.paused)
                     Spacer()
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(engine.t("\(engine.plan.points.count) 个位置", engine.plan.points.count == 1 ? "1 target" : "\(engine.plan.points.count) targets"))
+                        Text(engine.followsPointer ? engine.t("跟随鼠标", "Follow pointer") : engine.t("\(engine.plan.points.count) 个位置", engine.plan.points.count == 1 ? "1 target" : "\(engine.plan.points.count) targets"))
                         Text(engine.plan.cycles == 0 ? engine.t("持续循环", "Repeat until stopped") : engine.t("循环 \(engine.plan.cycles) 次", "\(engine.plan.cycles) cycles"))
                             .foregroundStyle(.secondary)
                     }.font(.system(size: 11)).monospacedDigit()
@@ -129,19 +129,28 @@ struct MainView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(engine.t("点击位置", "Click targets")).font(.system(size: 14, weight: .semibold))
+                    Picker(engine.t("点击模式", "Click mode"), selection: $engine.followsPointer) {
+                        Text(engine.t("固定位置", "Fixed targets")).tag(false)
+                        Text(engine.t("跟随鼠标", "Follow pointer")).tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().frame(width: 270).disabled(engine.running)
                     Spacer()
+                    if !engine.followsPointer {
                     Button { engine.addPoint() } label: { Label(engine.t("添加位置", "Add target"), systemImage: "plus") }
                         .disabled(engine.running || engine.plan.points.count >= 50)
+                    }
                 }
+                if engine.followsPointer {
+                    Label(engine.t("将鼠标移到目标上，使用快捷键开始。固定位置已保留。", "Move to the target and use the shortcut to start. Your fixed targets are saved."), systemImage: "cursorarrow")
+                } else {
                 VStack(spacing: 0) {
                     ForEach(Array(engine.plan.points.enumerated()), id: \.element.id) { index, point in
                         if index > 0 { Divider().padding(.leading, 64) }
                         targetRow(point, number: index + 1)
                     }
                 }.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-                Text(engine.t("拖动靶点定位 · 长按、双击或右键编辑参数", "Drag targets to move · Hold, double-click or right-click to edit"))
+                Text(engine.captureKey.value + engine.t(" 在指针处添加 · 拖动定位 · 长按、双击或右键编辑", " to add at pointer · Drag to move · Hold, double-click or right-click to edit"))
                     .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Divider()
@@ -149,11 +158,29 @@ struct MainView: View {
                 Image(systemName: "keyboard").font(.system(size: 15)).foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(engine.t("暂停，不必追着鼠标跑。", "Pause without chasing the pointer.")).font(.system(size: 12, weight: .medium))
-                    Text(engine.t("⌃ ⌥ Space 暂停 / 继续；运行时 Esc 停止。右键操作栏可停止重置或恢复位置。", "⌃ ⌥ Space pauses / resumes. Esc stops while running. Right-click the toolbar to reset the run or its position."))
+                    Text(engine.runKey.value + (engine.holdToRun ? engine.t(" 按住运行，松开暂停。", " Hold to run, release to pause.") : engine.t(" 暂停 / 继续。", " to pause or resume.")) + engine.t("右键操作栏可停止并重置。", " Right-click the toolbar to stop and reset."))
                         .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
+    }
+
+    private func shortcutRow(_ title: String, capture: Bool) -> some View {
+        let current = capture ? engine.captureKey : engine.runKey
+        return HStack {
+            Text(title)
+            Spacer()
+            Picker(title, selection: Binding(get: { current.modifier }, set: {
+                engine.changeKey(Shortcut(modifier: $0, key: current.key), capture: capture)
+            })) {
+                ForEach(Shortcut.modifiers, id: \.self) { Text($0) }
+            }.labelsHidden().frame(width: 94)
+            Picker(title, selection: Binding(get: { current.key }, set: {
+                engine.changeKey(Shortcut(modifier: current.modifier, key: $0), capture: capture)
+            })) {
+                ForEach(Shortcut.keys.sorted(), id: \.self) { Text($0) }
+            }.labelsHidden().frame(width: 94)
+        }.disabled(engine.running)
     }
 
     private func targetRow(_ point: ClickPoint, number: Int) -> some View {
@@ -243,14 +270,16 @@ struct MainView: View {
                         Text(engine.trusted ? engine.t("已授权", "Allowed") : engine.t("未授权", "Not allowed")).foregroundStyle(engine.trusted ? .green : .secondary)
                         Button(engine.t("系统设置", "System Settings")) { engine.requestPermission() }
                     }
-                    LabeledContent(engine.t("开始 / 暂停 / 继续", "Start / pause / resume"), value: "⌃ ⌥ Space")
+                    Toggle(engine.t("按住快捷键运行，松开暂停", "Hold shortcut to run, release to pause"), isOn: $engine.holdToRun).disabled(engine.running)
+                    shortcutRow(engine.t("运行控制", "Run control"), capture: false)
+                    shortcutRow(engine.t("在指针处添加位置", "Add at pointer"), capture: true)
                     LabeledContent(engine.t("停止当前执行", "Stop current run"), value: "Esc " + engine.t("（运行时全局）", "(global while running)"))
                 }
                 Section(engine.t("关于", "About")) {
                     LabeledContent(engine.appName, value: "1.0.0")
                     Text(engine.t("一个安静、轻巧的桌面点击助手。所有配置仅保存在本机。", "A quiet, lightweight clicking companion. All settings stay on this Mac.")).font(.caption).foregroundStyle(.secondary)
                 }
-            }.formStyle(.grouped).scrollDisabled(true).frame(height: 520)
+            }.formStyle(.grouped).scrollDisabled(true).frame(height: 660)
         }
     }
 

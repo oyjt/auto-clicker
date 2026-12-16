@@ -6,6 +6,17 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
+### Added
+
+- Follow the pointer without losing fixed targets. Customize the run and add-at-pointer shortcuts, with optional hold-to-run and release-to-pause.
+- View running or paused status and completed actions on the floating toolbar.
+
+### Fixed
+
+- New automatic targets avoid occupied positions. Toolbar obstructions now prevent starting or pause playback without advancing the sequence.
+
 ## [1.0.0] - 2026-11-08
 
 ### Added
