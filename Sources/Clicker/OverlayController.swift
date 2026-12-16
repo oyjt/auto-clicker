@@ -19,8 +19,8 @@ final class FloatingPanel: NSPanel {
 }
 
 enum ToolbarLayout {
-    static let size = CGSize(width: 284, height: 52)
-    static let cornerRadius: CGFloat = 12
+    static let size = CGSize(width: 312, height: 52)
+    static let cornerRadius: CGFloat = 10
 
     static func origin(saved: [Double]?, screens: [CGRect], preferred: CGRect) -> CGPoint {
         if let saved, saved.count == 2, saved.allSatisfy(\.isFinite) {
@@ -38,6 +38,41 @@ final class OverlayController {
     private var control: FloatingPanel?
     private var targets: [UUID: FloatingPanel] = [:]
     private var editor: NSWindow?
+    var isEditingPoint: Bool { editor?.isVisible == true || editor?.isMiniaturized == true }
+    private var feedback: FloatingPanel?
+    private var dismissal: Task<Void, Never>?
+
+    func presentFeedback(_ text: String, requiresPermission: Bool) -> Bool {
+        dismissFeedback()
+        if requiresPermission || control?.isVisible != true {
+            showMain()
+            return false
+        }
+        guard let control, let screen = control.screen else { showMain(); return false }
+        if mainWindow?.isKeyWindow == true { return false }
+        let view = NSHostingView(rootView: Text(verbatim: text)
+            .fixedSize(horizontal: false, vertical: true).padding(12).frame(width: ToolbarLayout.size.width)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10)))
+        let panel = FloatingPanel(size: view.fittingSize)
+        panel.ignoresMouseEvents = true
+        panel.contentView = view
+        let below = control.frame.minY - panel.frame.height - 4
+        panel.setFrameOrigin(CGPoint(x: control.frame.minX, y: below >= screen.visibleFrame.minY ? below : control.frame.maxY + 4))
+        panel.orderFrontRegardless()
+        feedback = panel
+        dismissal = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            self?.dismissFeedback()
+        }
+        return true
+    }
+
+    private func dismissFeedback() {
+        dismissal?.cancel()
+        feedback?.orderOut(nil)
+        feedback = nil
+    }
+
     private let defaults: UserDefaults
     private let positionKey = "clicker.toolbar.origin.v1"
 
@@ -82,13 +117,20 @@ final class OverlayController {
         refresh()
     }
 
+    func redrawHighlights(_ previous: UUID?, _ current: UUID?) {
+        if let previous { targets[previous]?.contentView?.needsDisplay = true }
+        if let current { targets[current]?.contentView?.needsDisplay = true }
+    }
+
     func hide() {
+        dismissFeedback()
         control?.orderOut(nil)
         targets.values.forEach { $0.orderOut(nil) }
         editor?.close()
     }
 
     func refresh() {
+        if engine.running { dismissFeedback() }
         if let control {
             control.setFrameOrigin(availableOrigin(saved: [Double(control.frame.minX), Double(control.frame.minY)]))
         }
@@ -145,9 +187,18 @@ final class OverlayController {
 
     func showSettings() {
         if engine.running { engine.pause() }
-        engine.page = "settings"
         NSApp.activate(ignoringOtherApps: true)
-        if let window = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" || $0.title == "自动点击器" || $0.title == "Auto Clicker" }) {
+        engine.openSettings?()
+    }
+
+    private var mainWindow: NSWindow? {
+        NSApp.windows.first { $0.identifier?.rawValue == "main" || $0.title == "自动点击器" || $0.title == "Auto Clicker" }
+    }
+
+    func showMain() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = mainWindow {
+            if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
         } else { engine.openMain?() }
     }
@@ -171,31 +222,34 @@ struct FloatingControls: View {
                             }
                         }
                     }
-                    .foregroundStyle(engine.running ? ClickerTheme.accent : Color.secondary)
+                    .foregroundStyle(Color.secondary)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
                 .frame(width: 24, height: 32).help(engine.t("拖动操作栏，运行时会自动暂停", "Drag toolbar; pauses clicking while you move it"))
-            control(engine.runSymbol, engine.runActionTitle, primary: true) { engine.toggleRunning() }
+            control(engine.runSymbol, engine.runActionTitle, primary: true) { engine.toggleRunning(fromButton: true) }
             separator
-            if engine.running || engine.paused {
-                VStack(spacing: 1) {
-                    Text(engine.statusTitle).font(.caption2).foregroundStyle(engine.running ? ClickerTheme.accent : .orange)
-                    Text(engine.t("\(engine.completedClicks) 次", "\(engine.completedClicks) actions")).monospacedDigit().font(.caption)
-                }.frame(width: 66).lineLimit(1).minimumScaleFactor(0.7)
-                if engine.paused && engine.followsPointer {
-                    control("stop.fill", engine.t("停止并重置", "Stop & reset")) { engine.stop() }
+            HStack(spacing: 2) {
+                if engine.running || engine.paused {
+                    VStack(spacing: 0) {
+                        Text(engine.countdown > 0 ? "\(engine.countdown)…" : engine.statusTitle)
+                            .font(.caption2).foregroundStyle(engine.running ? ClickerTheme.accent : .orange)
+                        Text(engine.completedClicks.formatted(.number.notation(.compactName)))
+                            .monospacedDigit().font(.caption)
+                    }.frame(width: 56).lineLimit(1).minimumScaleFactor(0.8)
+                        .help(engine.completedClicks.formatted())
+                    control("stop.fill", engine.stopHelp) { engine.stop() }
+                } else if engine.followsPointer {
+                    Text(engine.t("跟随鼠标", "Follow pointer")).font(.caption)
+                } else {
+                    control("plus", engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(!engine.canAddPoint)
+                    control("minus", engine.t("删除选中位置", "Remove selected target")) { engine.deletePoint() }.disabled(engine.plan.points.count <= 1)
                 }
-            } else if engine.followsPointer {
-                Text(engine.t("跟随鼠标", "Follow pointer")).font(.caption).frame(width: 100)
-            } else {
-            control("plus", engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(engine.running || engine.plan.points.count >= 50)
-            control("minus", engine.t("删除选中位置", "Remove selected target")) { engine.deletePoint() }.disabled(engine.running || engine.plan.points.count <= 1)
-            }
+            }.frame(width: 90)
             if !engine.followsPointer {
-            control(engine.visibilitySymbol, engine.targetsVisible ? engine.t("隐藏点击位置", "Hide targets") : engine.t("显示点击位置", "Show targets")) { controller.toggleVisibility() }
+                control(engine.visibilitySymbol, engine.targetsVisible ? engine.t("隐藏点击位置", "Hide targets") : engine.t("显示点击位置", "Show targets")) { controller.toggleVisibility() }
             }
-            control("slider.horizontal.3", engine.t("打开设置", "Open settings")) { controller.showSettings() }
+            control("gearshape", engine.t("打开设置", "Open settings")) { controller.showSettings() }
             separator
             control("xmark", engine.t("停止并关闭悬浮控制", "Stop and close controls")) { engine.setEnabled(false) }
         }
@@ -222,8 +276,8 @@ struct FloatingControls: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: primary ? 19 : 14, weight: .medium))
                 .frame(width: primary ? 36 : 32, height: 32)
-                .foregroundStyle(primary || engine.running ? ClickerTheme.accent : Color.primary.opacity(0.8))
-                .background(hovered == symbol ? Color.primary.opacity(0.06) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                .foregroundStyle(primary ? ClickerTheme.accent : (symbol == "xmark" && hovered == symbol ? Color.red : Color.primary.opacity(0.8)))
+                .background(hovered == symbol ? (symbol == "xmark" ? Color.red.opacity(0.15) : Color.primary.opacity(0.06)) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(title).accessibilityLabel(title)
@@ -316,15 +370,29 @@ final class TargetView: NSView {
     init(engine: ClickEngine, controller: OverlayController, id: UUID, number: Int) {
         self.engine = engine; self.controller = controller; self.id = id; self.number = number
         super.init(frame: CGRect(x: 0, y: 0, width: 64, height: 64))
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways], owner: self))
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override func mouseEntered(with event: NSEvent) { engine.highlight(id, active: true) }
+    override func mouseExited(with event: NSEvent) { engine.highlight(id, active: false) }
     override func draw(_ dirtyRect: NSRect) {
-        let color = engine.running ? ClickerTheme.nsAccent : NSColor.labelColor
+        let highlighted = engine.highlightedPoint == id
+        let color = engine.running || highlighted ? ClickerTheme.nsAccent : NSColor.labelColor
+        if highlighted {
+            color.withAlphaComponent(0.25).setStroke()
+            let halo = NSBezierPath(ovalIn: bounds.insetBy(dx: 7, dy: 7))
+            halo.lineWidth = 3
+            halo.stroke()
+        }
         let circle = NSBezierPath(ovalIn: bounds.insetBy(dx: 11, dy: 11))
-        (engine.running ? ClickerTheme.nsAccent.withAlphaComponent(0.20) : NSColor.windowBackgroundColor.withAlphaComponent(0.94)).setFill()
+        NSColor.windowBackgroundColor.withAlphaComponent(engine.running ? 0.86 : 0.94).setFill()
         circle.fill()
+        if engine.running {
+            ClickerTheme.nsAccent.withAlphaComponent(0.10).setFill()
+            circle.fill()
+        }
         color.setStroke(); circle.lineWidth = 1.7; circle.stroke()
         let lines = NSBezierPath()
         for (start, end) in [(CGPoint(x: 32, y: 3), CGPoint(x: 32, y: 16)), (CGPoint(x: 32, y: 48), CGPoint(x: 32, y: 61)), (CGPoint(x: 3, y: 32), CGPoint(x: 16, y: 32)), (CGPoint(x: 48, y: 32), CGPoint(x: 61, y: 32))] {

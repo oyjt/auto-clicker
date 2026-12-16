@@ -31,6 +31,9 @@ final class ClickEngineTests: XCTestCase {
         edited.hold = 0
         engine.updatePoint(edited)
         XCTAssertEqual(engine.plan, original)
+        engine.plan.defaultDelay = 0
+        engine.addPoint(at: CGPoint(x: 100, y: 100))
+        XCTAssertEqual(engine.plan.points, original.points)
         engine.deletePoint()
         XCTAssertEqual(engine.plan.points.count, 1)
     }
@@ -40,7 +43,7 @@ final class ClickEngineTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let engine = ClickEngine(defaults: defaults)
-        engine.running = true
+        engine.phase = .clicking
         engine.completedClicks = 8
         engine.completedCycles = 2
         engine.pause()
@@ -89,7 +92,7 @@ final class ClickEngineTests: XCTestCase {
     @MainActor
     func testBlockedClickPausesWithoutCounting() async {
         let engine = ClickEngine()
-        engine.running = true
+        engine.phase = .clicking
         engine.completedClicks = 4
         XCTAssertTrue(engine.checkObstruction(true))
         XCTAssertTrue(engine.paused)
@@ -106,12 +109,58 @@ final class ClickEngineTests: XCTestCase {
         let engine = ClickEngine(defaults: defaults)
         let key = Shortcut(modifier: "⌥⌘", key: "K")
         engine.registerKey = { _, _ in false }
-        engine.changeKey(key, capture: false)
+        engine.runKeyAvailable = false
+        XCTAssertFalse(engine.changeKey(.run, capture: false))
+        XCTAssertFalse(engine.runKeyAvailable)
         XCTAssertEqual(engine.runKey, .run)
         engine.registerKey = { _, _ in true }
+        XCTAssertTrue(engine.changeKey(.run, capture: false))
+        XCTAssertTrue(engine.runKeyAvailable)
         engine.changeKey(key, capture: false)
         engine.changeKey(key, capture: true)
         XCTAssertEqual(engine.captureKey, .capture)
         XCTAssertEqual(ClickEngine(defaults: defaults).runKey, key)
+    }
+}
+
+extension ClickEngineTests {
+    @MainActor
+    func testSpeedAndBulkDefaults() async throws {
+        let suite = "ClickerTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults)
+        XCTAssertEqual(engine.delay(for: 20), 40)
+        engine.plan.defaultHold = 100
+        XCTAssertNil(engine.delay(for: 10))
+        engine.plan.defaultDelay = 900
+        engine.plan.cycles = 12
+        XCTAssertEqual(ClickEngine(defaults: defaults).plan, engine.plan)
+        XCTAssertEqual(engine.plan.points[0].hold, 10)
+        engine.commitField = { [weak engine] in engine?.plan.defaultDelay = 800 }
+        engine.applyDefaults()
+        XCTAssertEqual(engine.plan.points[0].hold, 100)
+        XCTAssertEqual(engine.plan.points[0].delay, 800)
+    }
+
+    func testShortcutRecording() {
+        XCTAssertEqual(Shortcut.recorded(code: 49, flags: [.control, .option]), .run)
+        XCTAssertEqual(Shortcut.recorded(code: 0, flags: [.control, .option]), .capture)
+        XCTAssertNil(Shortcut.recorded(code: 10, flags: [.control, .option]))
+        XCTAssertNil(Shortcut.recorded(code: 53, flags: [.control, .option]))
+        XCTAssertNil(Shortcut.recorded(code: 0, flags: []))
+    }
+
+    @MainActor
+    func testPauseClearsCountdownWithoutResettingActions() async {
+        let engine = ClickEngine()
+        engine.phase = .countdown(2)
+        engine.completedClicks = 7
+        engine.pause()
+        XCTAssertEqual(engine.countdown, 0)
+        XCTAssertEqual(engine.completedClicks, 7)
+        engine.stop()
+        XCTAssertEqual(engine.elapsed, 0)
+        XCTAssertEqual(engine.completedClicks, 0)
     }
 }

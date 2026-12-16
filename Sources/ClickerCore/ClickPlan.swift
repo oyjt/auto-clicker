@@ -5,6 +5,12 @@ public enum ClickKind: String, Codable, CaseIterable {
 }
 
 public struct ClickPoint: Identifiable, Codable, Equatable {
+    public static let delayRange = 1.0...3_600_000
+    public static let holdRange = 1.0...60_000
+    public static let radiusRange = 0.0...500
+    public static let randomDelayRange = 0.0...60_000
+    public static let repetitionRange = 1...100_000
+
     public var id = UUID()
     public var x: Double
     public var y: Double
@@ -20,9 +26,9 @@ public struct ClickPoint: Identifiable, Codable, Equatable {
     public var isValid: Bool {
         [x, y, delay, hold, radius, randomDelay].allSatisfy(\.isFinite)
         && abs(x) <= 1_000_000 && abs(y) <= 1_000_000
-        && delay >= 1 && delay <= 3_600_000 && hold >= 1 && hold <= 60_000
-        && repetitions >= 1 && repetitions <= 100_000
-        && radius >= 0 && radius <= 500 && randomDelay >= 0 && randomDelay <= 60_000
+        && Self.delayRange.contains(delay) && Self.holdRange.contains(hold)
+        && Self.repetitionRange.contains(repetitions)
+        && Self.radiusRange.contains(radius) && Self.randomDelayRange.contains(randomDelay)
     }
 
     public func waitingTime(randomUnit: Double) -> Double {
@@ -36,6 +42,9 @@ public struct ClickPoint: Identifiable, Codable, Equatable {
 }
 
 public struct ClickPlan: Codable, Equatable {
+    public static let maximumPoints = 50
+    public static let fixedCyclesRange = 1...1_000_000
+
     public var points: [ClickPoint] = []
     public var cycles = 0
     public var defaultDelay = 50.0
@@ -44,11 +53,11 @@ public struct ClickPlan: Codable, Equatable {
     public init() {}
 
     public var isValid: Bool {
-        !points.isEmpty && points.count <= 50 && points.allSatisfy(\.isValid)
-        && cycles >= 0 && cycles <= 1_000_000
-        && defaultDelay.isFinite && (1...3_600_000).contains(defaultDelay)
-        && defaultHold.isFinite && (1...60_000).contains(defaultHold)
-        && defaultRadius.isFinite && (0...500).contains(defaultRadius)
+        !points.isEmpty && points.count <= Self.maximumPoints && points.allSatisfy(\.isValid)
+        && (cycles == 0 || Self.fixedCyclesRange.contains(cycles))
+        && defaultDelay.isFinite && ClickPoint.delayRange.contains(defaultDelay)
+        && defaultHold.isFinite && ClickPoint.holdRange.contains(defaultHold)
+        && defaultRadius.isFinite && ClickPoint.radiusRange.contains(defaultRadius)
         && Set(points.map(\.id)).count == points.count
     }
 }

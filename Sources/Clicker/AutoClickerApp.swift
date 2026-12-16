@@ -13,7 +13,7 @@ struct AutoClickerApp: App {
                 .onAppear { delegate.configure(engine) }
                 .onExitCommand { engine.stop() }
         }
-        .defaultSize(width: 1000, height: 710)
+        .defaultSize(width: 500, height: 554)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
@@ -25,13 +25,16 @@ struct AutoClickerApp: App {
             CommandMenu(engine.t("点击控制", "Click Controls")) {
                 Button(engine.enabled ? engine.t("关闭悬浮控制", "Close floating controls") : engine.t("启动悬浮控制", "Show floating controls")) { engine.setEnabled(!engine.enabled) }
                     .keyboardShortcut("o", modifiers: [.command, .shift])
-                Button(engine.runActionTitle) { engine.toggleRunning() }
+                Button(engine.runActionTitle) { engine.toggleRunning(fromButton: true) }
                 Button(engine.t("停止并重置", "Stop & reset")) { engine.stop() }.disabled(!engine.running && !engine.paused)
                 Divider()
-                Button(engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(engine.followsPointer || engine.running || engine.plan.points.count >= 50)
+                Button(engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(!engine.canAddPoint)
                 if !engine.followsPointer { Button(engine.targetsVisible ? engine.t("隐藏点击位置", "Hide targets") : engine.t("显示点击位置", "Show targets")) { engine.overlays?.toggleVisibility() } }
             }
         }
+        Window(engine.t("应用设置", "Settings"), id: "preferences") {
+            PreferencesView(engine: engine)
+        }.defaultSize(width: 500, height: 590)
     }
 }
 
@@ -64,6 +67,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let pressed = GetEventKind(event) == UInt32(kEventHotKeyPressed)
             MainActor.assumeIsolated {
                 guard let engine = delegate.engine else { return }
+                if let receive = engine.receiveShortcut {
+                    if pressed && (identifier == 1 || identifier == 3) {
+                        receive(identifier == 1 ? engine.runKey : engine.captureKey)
+                    }
+                    if identifier == 1 && !pressed { engine.handleRunKey(pressed: false) }
+                    return
+                }
                 switch identifier {
                 case 1: engine.handleRunKey(pressed: pressed)
                 case 2 where pressed: engine.stop()
@@ -77,9 +87,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard installed == noErr, let self else { return false }
             return self.register(key, capture: capture)
         }
-        let runOK = engine.registerKey?(engine.runKey, false)
-        let captureOK = engine.registerKey?(engine.captureKey, true)
-        if runOK != true || captureOK != true {
+        engine.runKeyAvailable = engine.registerKey?(engine.runKey, false) == true
+        engine.captureKeyAvailable = engine.registerKey?(engine.captureKey, true) == true
+        if !engine.runKeyAvailable || !engine.captureKeyAvailable {
             engine.message = engine.t("全局快捷键被占用，请通过悬浮栏或菜单栏停止。", "The global shortcut is unavailable. Use the floating toolbar or menu bar to stop.")
         }
         engine.onRunningChanged = { [weak self] running in self?.updateEscapeHotkey(running) }
@@ -91,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func register(_ key: Shortcut, capture: Bool) -> Bool {
-        guard let index = Shortcut.keys.firstIndex(of: key.key) else { return false }
+        guard let keyCode = key.keyCode else { return false }
         var flags = 0
         if key.modifier.contains("⌃") { flags |= controlKey }
         if key.modifier.contains("⌥") { flags |= optionKey }
@@ -99,8 +109,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if key.modifier.contains("⌘") { flags |= cmdKey }
         var ref: EventHotKeyRef?
         let id = EventHotKeyID(signature: 0x4155434C, id: capture ? 3 : 1)
-        // ANSI key codes skip the ISO-only section key at 0x0A.
-        let code = UInt32(index < 10 ? index : index + 1)
+        let code = UInt32(keyCode)
         guard RegisterEventHotKey(code, UInt32(flags), id, GetApplicationEventTarget(), 0, &ref) == noErr else { return false }
         if let old = capture ? captureHotkey : hotkey { UnregisterEventHotKey(old) }
         if capture { captureHotkey = ref } else { hotkey = ref }
@@ -138,13 +147,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func stopRun() { engine?.stop() }
-    @objc private func toggleRun() { engine?.toggleRunning() }
-    @objc private func openApp() { engine?.overlays?.showSettings() }
+    @objc private func toggleRun() { engine?.toggleRunning(fromButton: true) }
+    @objc private func openApp() { engine?.overlays?.showMain() }
     @objc private func quitApp() { NSApp.terminate(nil) }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { engine?.overlays?.showSettings() }
+        if !flag { engine?.overlays?.showMain() }
         return true
     }
     func applicationWillTerminate(_ notification: Notification) {

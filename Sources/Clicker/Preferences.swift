@@ -39,3 +39,20 @@ struct Shortcut: Equatable {
         return Shortcut(modifier: parts[0], key: parts[1])
     }
 }
+
+extension Shortcut {
+    // ANSI key codes skip the ISO-only section key at 0x0A.
+    private static let keyCodes = keys.indices.map { $0 < 10 ? $0 : $0 + 1 }
+    var keyCode: Int? { Self.keys.firstIndex(of: key).map { Self.keyCodes[$0] } }
+
+    static func recorded(code: Int, flags: NSEvent.ModifierFlags) -> Shortcut? {
+        guard let index = keyCodes.firstIndex(of: code) else { return nil }
+        var modifier = ""
+        if flags.contains(.control) { modifier += "⌃" }
+        if flags.contains(.option) { modifier += "⌥" }
+        if flags.contains(.shift) { modifier += "⇧" }
+        if flags.contains(.command) { modifier += "⌘" }
+        guard modifiers.contains(modifier) else { return nil }
+        return Shortcut(modifier: modifier, key: keys[index])
+    }
+}

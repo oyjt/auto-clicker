@@ -19,28 +19,40 @@ struct Preview {
         let suite = "preview." + UUID().uuidString
         let previewDefaults = UserDefaults(suiteName: suite)!
         defer { previewDefaults.removePersistentDomain(forName: suite) }
-        let engine = ClickEngine(defaults: previewDefaults)
+        let engine = ClickEngine(defaults: previewDefaults, monitorPermissions: false)
         let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let icon = NSImage(contentsOfFile: "Resources/AppIcon.png") { NSApp.applicationIconImage = icon }
         for (name, page, appearance, language) in [
+            ("permission-light-zh", "workspace", AppearanceMode.light, AppLanguage.zh),
+            ("permission-dark-en", "workspace", .dark, .en),
+            ("timing-dark-en", "timing", .dark, .en),
             ("pointer-dark-en", "workspace", AppearanceMode.dark, AppLanguage.en),
             ("pointer-light-zh", "workspace", .light, .zh),
             ("workspace-light-zh", "workspace", AppearanceMode.light, AppLanguage.zh),
             ("workspace-dark-en", "workspace", .dark, .en),
+            ("workspace-paused-dark-zh", "workspace", .dark, .zh),
             ("workspace-paused-zh", "workspace", .light, .zh),
             ("settings-dark-en", "settings", .dark, .en),
             ("timing-light-en", "timing", .light, .en),
             ("settings-light-zh", "settings", .light, .zh),
             ("timing-light-zh", "timing", .light, .zh)
         ] {
-            engine.page = page; engine.appearance = appearance; engine.language = language
+            engine.trusted = !name.contains("permission"); engine.appearance = appearance; engine.language = language
             engine.followsPointer = name.hasPrefix("pointer")
-            engine.paused = name.contains("paused")
+            engine.plan.points = [ClickPoint(x: 1466, y: 436)]
+            if name.hasPrefix("workspace-") {
+                var second = ClickPoint(x: 820, y: 360)
+                second.kind = .double
+                second.delay = 100
+                engine.plan.points.append(second)
+            }
+            engine.phase = name.contains("paused") ? .paused : .ready
             engine.enabled = engine.paused
             engine.completedClicks = engine.paused ? 12 : 0
-            engine.completedCycles = engine.paused ? 12 : 0
-            let view = NSHostingView(rootView: MainView(engine: engine))
-            view.frame = CGRect(x: 0, y: 0, width: 1000, height: page == "workspace" ? 710 : 880)
+            engine.completedCycles = engine.paused ? 6 : 0
+            let view = NSHostingView(rootView: page == "settings" ? AnyView(PreferencesView(engine: engine, version: Bundle(path: "build/自动点击器.app")?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")) : AnyView(MainView(engine: engine, expanded: page == "timing")))
+            view.frame = CGRect(x: 0, y: 0, width: 500, height: page == "workspace" ? 554 : (page == "settings" ? 590 : 800))
             let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
             window.contentView = view
             window.appearance = NSApp.appearance
@@ -62,8 +74,7 @@ struct Preview {
             engine.language = appearance == .dark ? .en : .zh
             engine.completedClicks = running || paused ? 1286 : 0
             engine.appearance = appearance
-            engine.running = running
-            engine.paused = paused
+            engine.phase = running ? .clicking : paused ? .paused : .ready
             let controller = OverlayController(engine: engine)
             let toolbar = NSHostingView(rootView: FloatingControls(engine: engine, controller: controller))
             toolbar.frame = CGRect(origin: .zero, size: ToolbarLayout.size)
@@ -83,9 +94,8 @@ struct Preview {
             }
         }
         engine.language = .zh
-        engine.paused = false
+        engine.phase = .ready
         engine.appearance = .light
-        engine.running = false
         let point = engine.plan.points[0]
         let editor = NSHostingView(rootView: PointEditor(engine: engine, point: point, close: {}))
         editor.frame = CGRect(x: 0, y: 0, width: 440, height: 440)

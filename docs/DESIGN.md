@@ -22,16 +22,16 @@ typography:
 rounded:
   navigation: "7pt"
   toolbar-hover: "7pt"
-  target-list: "12pt"
-  workspace-card: "14pt"
-  floating-toolbar: "12pt"
+  target-list: "10pt"
+  workspace-card: "12pt"
+  floating-toolbar: "10pt"
 spacing:
   compact: "8pt"
   editor-inset: "16pt"
-  card-inset: "22pt"
+  card-inset: "18pt"
   section: "24pt"
-  page-stack: "28pt"
-  page-inset: "32pt"
+  page-stack: "18pt"
+  page-inset: "22pt"
 ---
 
 # Design System: 自动点击器 / Auto Clicker
@@ -40,7 +40,7 @@ spacing:
 
 **Creative North Star: "A quiet Mac utility"**
 
-The built interface follows macOS: a material sidebar, grouped settings, system controls and SF Symbols. Its hierarchy keeps configuration in the main window and execution in a compact floating toolbar with numbered desktop targets. This is a description of the implementation, not an approved visual comp.
+The built interface follows macOS: a compact workspace, grouped settings, system controls and SF Symbols. Its hierarchy keeps configuration in the main window and execution in a compact floating toolbar with numbered desktop targets. This is a description of the implementation, not an approved visual comp.
 
 The app name is 自动点击器 in Chinese and Auto Clicker in English. Appearance supports System, Light and Dark; language supports System default, 简体中文 and English. Both default to the system, persist locally and update the interface immediately. System language uses Chinese when the preferred language starts with `zh`, otherwise English.
 
@@ -55,8 +55,8 @@ The app name is 自动点击器 in Chinese and Auto Clicker in English. Appearan
 The green values in frontmatter come from `ClickerTheme.swift`; neutral surfaces remain dynamic macOS colors.
 
 ### Primary
-- **WeChat Green** (`wechat-green`): brand surfaces, the main run action and running toolbar wash. Selected navigation uses 12% opacity; list badges use 9% at rest and 20% while running. The main run action has dark green foreground text.
-- **Adaptive Glyph Green**: `light-glyph-green` in Light and `wechat-green` in Dark. Use for thin symbols, selected navigation text, target numbers and crosshairs. Running tints every toolbar glyph, including the drag icon, and adds an 8% brand-green wash to the whole toolbar. Desktop target fill uses adaptive green at 20% opacity.
+- **WeChat Green** (`wechat-green`): brand surfaces and running toolbar wash. Selected navigation uses 12% opacity; list badges use 9% at rest and 20% while running. Background errors use a click-through message beside the toolbar for five seconds. Missing permissions reopen the workspace. Run and Stop share a 32 pt height, 7 pt corners and a 10 pt gap. Use white on #008343 for the primary action and a neutral secondary surface for Stop.
+- **Adaptive Glyph Green**: `light-glyph-green` in Light and `wechat-green` in Dark. Use for thin symbols, selected navigation text, target numbers and crosshairs. Running preserves neutral secondary icons and adds an 8% brand-green wash to the whole toolbar. Running targets use a 10% green tint over an 86% window surface for number contrast.
 
 ### Neutral
 - **Window Background** (`NSColor.windowBackgroundColor`): main content and idle desktop targets, at 94% opacity on targets.
@@ -72,37 +72,34 @@ The green values in frontmatter come from `ClickerTheme.swift`; neutral surfaces
 
 Use SwiftUI `.system`, AppKit system fonts and native control typography. The font resolves through macOS, including Chinese glyphs; no external typeface is loaded.
 
-Page headings use the heading token; the target-list title uses section-title; body and supporting tokens cover navigation, labels and details. The run-state title is 18pt semibold. The source also uses 10pt sidebar support, 12pt descriptions, 13pt medium row labels and rounded 15pt target-list numerals. Desktop target numbers are 20pt medium monospaced digits. Coordinates and the shortcut use monospaced type; counters use monospaced digits. Preserve native Form and caption styles rather than forcing every control onto a custom scale.
+Page headings use the heading token; the target-list title uses section-title; body and supporting tokens cover navigation, labels and details. The run-state title is 18pt semibold. The source also uses 12pt descriptions, 13pt medium row labels and rounded 15pt target-list numerals. Desktop target numbers are 20pt medium monospaced digits. Coordinates and the shortcut use monospaced type; counters use monospaced digits. Preserve native Form and caption styles rather than forcing every control onto a custom scale.
 
 Allow translated explanatory text to wrap vertically. Keep labels and number/unit relationships legible in both languages.
 
 ## Layout
 
-The main scene requests 1000 × 710pt and a unified toolbar; content requires at least 880 × 650pt. A fixed 184pt sidebar sits beside a divider. The main column has an outer ScrollView with page insets, a centered content container capped at 850pt, and a fixed 44pt bottom status bar. Section spacing is generally 24–28pt; the workspace stack uses 26pt. More target rows extend the page vertically.
+The main scene requests 500 × 554pt with a 470 × 440pt minimum. The workspace scrolls as one column with 22pt insets and 18pt spacing. Click settings expand inline. App settings open in a separate 500 × 590pt window with a scrolling grouped form.
 
-Click settings and App settings use grouped Forms with inner scrolling disabled and reserved heights of 570pt and 520pt respectively. Their outer page scroll handles overflow, including the action row below Click settings. Preserve this single page scroll model rather than clipping content to the window height.
-
-The horizontal floating control panel is 284 × 52pt with a 276 × 44pt material surface and 12pt corners. It starts centered 16pt below the menu bar, using the screen's visible frame. The run control is 36 × 32pt; secondary buttons are 32 × 32pt; the left six-dot drag handle is 24 × 32pt. The last dragged origin persists locally and is restored only when the entire panel fits a connected visible frame. Invalid or offscreen positions fall back to top center. Each desktop target has a 64 × 64pt panel. The editor is a fixed 440 × 440pt content window with General / Advanced tabs, grouped forms and a separate footer. It is a native desktop layout, with no mobile breakpoints or responsive web grid.
+The horizontal floating control panel is 312 × 52pt with a 304 × 44pt material surface and 10pt corners. It starts centered 16pt below the menu bar, using the screen's visible frame. The run control is 36 × 32pt; secondary buttons are 32 × 32pt; the left six-dot drag handle is 24 × 32pt. The last dragged origin persists locally and is restored only when the entire panel fits a connected visible frame. Invalid or offscreen positions fall back to top center. Each desktop target has a 64 × 64pt panel. The editor is a fixed 440 × 440pt content window with General / Advanced tabs, grouped forms and a separate footer. It is a native desktop layout, with no mobile breakpoints or responsive web grid.
 
 ## Elevation & Depth
 
-Regular material distinguishes the sidebar and floating toolbar. The toolbar uses a continuous rounded material boundary with no added border. Workspace surfaces rely on semantic background contrast and dividers rather than custom shadows. Floating panels explicitly disable their window shadows, remain above normal windows, do not activate the app and can join Spaces/full-screen contexts. The editor uses a titled, closable floating NSWindow.
+Regular material distinguishes the floating toolbar. The toolbar uses a continuous rounded material boundary with no added border. Workspace surfaces rely on semantic background contrast and dividers rather than custom shadows. Floating panels explicitly disable their window shadows, remain above normal windows, do not activate the app and can join Spaces/full-screen contexts. The editor uses a titled, closable floating NSWindow.
 
 Source declares these materials and window affordances; offscreen content captures do not verify live vibrancy, traffic lights, unified titlebar, tab chrome or compositing against another app.
 
 ## Shapes
 
-Use the frontmatter's local radii for custom navigation, toolbar hover surfaces, target lists, workspace cards and floating toolbar. Keep native buttons, fields, segmented controls and grouped form boundaries under macOS control. Target-list badges are circular; desktop targets are crosshairs with a centered circular boundary and number. SF Symbols provide control imagery. The bundled icon (`Resources/AppIcon.png`) is a single-color green cursor within an open circular ring, on a matte light gray-white squircle; the sidebar displays this same asset. The default icon uses the readable light glyph green (#037D3E), a fixed light gray-white tile and a softer outer shadow. The 1024px master uses a 32px ring, a shorter cursor tail and a combined optical offset of +12px horizontally / -12px vertically. Preserve its reference-led flat mark, rounded ring endpoints and clear gap around the cursor; do not add crosshair ticks or decorative highlights.
+Use the frontmatter's local radii for custom navigation, toolbar hover surfaces, target lists, workspace cards and floating toolbar. Keep native buttons, fields, segmented controls and grouped form boundaries under macOS control. Target-list badges are circular; desktop targets are crosshairs with a centered circular boundary and number. SF Symbols provide control imagery. The bundled icon (`Resources/AppIcon.png`) is a single-color green cursor within an open circular ring, on a matte light gray-white squircle. The default icon uses the readable light glyph green (#037D3E), a fixed light gray-white tile and a softer outer shadow. The 1024px master uses a 32px ring, a shorter cursor tail and a combined optical offset of +12px horizontally / -12px vertically. Preserve its reference-led flat mark, rounded ring endpoints and clear gap around the cursor; do not add crosshair ticks or decorative highlights.
 
 ## Components
 
-- **Navigation:** three plain sidebar buttons with SF Symbols; the active row uses translucent green with adaptive green text. The keyboard reminder stays at the sidebar bottom.
-- **Workspace:** a concise heading and Show controls action; when controls are open, this becomes Close controls, or Close & reset while running/paused. Its help explicitly says closing stops and clears progress. The run card separates Start / Pause / Resume from Stop & reset, with state text and target/cycle summary. Permission guidance remains visible when needed.
-- **Multi-target list:** preserve the current visible target list, Add target and row edit/remove actions. Do not collapse or remove multi-target entry. Rows retain click summaries and coordinates; modifications disable while running, with at least one and at most 50 targets.
+- **Workspace:** show mode above a single run card. Replace the card with Accessibility steps when needed. Display progress, active time, pause and reset together. The gear opens Settings and pauses active execution.
+- **Multi-target list:** preserve the current visible target list, Add target and row edit/remove actions. Do not collapse or remove multi-target entry. Double-click a row to edit. Pencil and trash use 28 pt hit areas, 6 pt spacing and 120 ms green/red hover feedback unless Reduce Motion is enabled. Rows retain click summaries and coordinates; modifications disable while running, with at least one and at most 50 targets.
 - **Native forms:** right-aligned numeric fields with units, system pickers and grouped sections. Appearance uses a segmented picker; language uses a native picker. Focus, disabled and keyboard behavior comes from SwiftUI/AppKit.
-- **Floating controls:** left six-dot grip, Start / Pause / Resume, add/remove, visibility, settings and close. Stop & reset lives in the context menu, main window and menu bar; the context menu also resets toolbar placement to top center. All icon buttons expose help and accessibility labels. The grip is drawn in SwiftUI over an AppKit view that handles mouse-down/drag/up events. Hover shows an open hand, dragging shows a closed hand, release restores the appropriate cursor and saves the position. Starting a drag pauses clicking without resuming automatically. The eye expresses the next action: `eye.slash` hides visible targets; `eye` shows hidden targets. Hiding preserves execution. Opening settings pauses; closing controls stops and resets.
+- **Floating controls:** left six-dot grip, Start / Pause / Resume, add/remove, visibility, settings and close. Stop appears while running or paused and lives in the context menu, main window and menu bar; the context menu also resets toolbar placement to top center. All icon buttons expose help and accessibility labels. The grip is drawn in SwiftUI over an AppKit view that handles mouse-down/drag/up events. Hover shows an open hand, dragging shows a closed hand, release restores the appropriate cursor and saves the position. Starting a drag pauses clicking without resuming automatically. The eye expresses the next action: `eye.slash` hides visible targets; `eye` shows hidden targets. Hiding preserves execution. Opening settings pauses; closing controls stops and resets.
 - **Desktop targets and editor:** drag to position; hold for 550ms, double-click or right-click to edit. Targets pass mouse events through while running. The editor retains native Cancel/Save shortcuts and invalid-range feedback. Changing the plan invalidates a paused checkpoint; appearance, language and visibility changes preserve it.
-- **Progress and menus:** pause cancels pending waits and releases a pressed mouse button, preserving completed clicks and the sequence checkpoint. Resume retries an interrupted operation with its delay; Stop & reset clears counts. The menu bar exposes the same run action and separate reset. ⌃⌥Space starts / pauses / resumes globally. Runtime-only Carbon Esc registration stops and resets while running and is released on pause/stop; registration is best effort. Show the status-bar Esc hint only when available; retain ⌃⌥Space and toolbar/menu controls as fallbacks. ⌘, opens settings.
+- **Progress and menus:** pause cancels pending waits and releases a pressed mouse button, preserving completed clicks and the sequence checkpoint. Resume retries an interrupted operation with its delay; Stop & reset clears counts. The menu bar exposes the same run action and separate reset. ⌃⌥Space starts / pauses / resumes globally. Runtime-only Carbon Esc registration stops and resets while running and is released on pause/stop; registration is best effort. Show the run-card Esc hint only when available; retain ⌃⌥Space and toolbar/menu controls as fallbacks. ⌘, opens settings.
 
 Motion uses 200ms ease-out for target-row state and 180ms ease-out for toolbar running tint, plus a 180ms toolbar reveal fade. Reduce Motion removes these custom transitions and fade. AppKit-drawn targets redraw immediately; no continuous pulse or animated target movement is implemented.
 
@@ -123,4 +120,4 @@ Evidence: `Sources/Clicker/ClickerTheme.swift`, `MainView.swift`, `PointEditor.s
 
 ## Pointer mode and shortcuts
 
-The workspace uses a segmented Fixed targets / Follow pointer picker. Follow mode hides the retained targets. Running and paused controls replace add/remove with status and an action counter. Settings pair modifier and key pickers for each shortcut. The run shortcut defaults to ⌃⌥Space and optionally pauses on release.
+The workspace uses a segmented Fixed targets / Follow pointer picker. Follow mode hides the retained targets. Running and paused controls replace add/remove with status and an action counter. Settings records supported shortcut combinations with Esc to cancel. The run shortcut defaults to ⌃⌥Space and optionally pauses on release.

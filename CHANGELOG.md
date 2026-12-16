@@ -6,6 +6,27 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-16
+
+### Fixed
+
+- Keep invalid input out of saved targets and pointer mode. Finish editing a target before applying bulk changes.
+- Retry unavailable shortcuts from Settings and show errors next to floating controls when the workspace is in the background.
+- Avoid unnecessary cycle counter updates during multi-target runs.
+
+### Changed
+
+- Matched the run and Stop controls, improved text contrast and made Stop available on the toolbar during playback.
+- Highlight corresponding markers and rows on hover and show the estimated default single-click rate.
+- Double-click a target row to edit it. Pencil and trash buttons highlight on hover.
+- Remember the last fixed cycle count and warn before changing paused settings.
+- Pause when Auto Clicker covers the click location in either mode. Removed extra startup waits.
+- Report conflicts while recording shortcuts.
+- Simplified the workspace with inline click settings, speed presets, elapsed time and completion feedback.
+- Moved app settings into a separate window with shortcut recording and the installed version.
+- Added a three-second countdown for pointer-mode playback buttons and a visible stop button when paused.
+- Added Accessibility troubleshooting and removed the extra permission prompt when opening System Settings.
+
 ## [1.1.0] - 2026-12-16
 
 ### Added

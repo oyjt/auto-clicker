@@ -39,25 +39,25 @@ If you trust the download, follow [Apple's instructions for opening the app](htt
 
 1. Select **Show controls** in the workspace.
 2. Drag the numbered target to where you want to click. Hold it for 0.55 seconds,
-   double-click or right-click to edit its settings.
-3. Use `+` to add targets, then select **Start** on the toolbar.
+   double-click or right-click to edit its settings. You can also double-click the corresponding row or select its pencil icon.
+3. Hover over a row to highlight its marker. Use `+` to add targets, then select **Start** on the toolbar.
 4. Select **Pause** to keep your progress, then **Resume** to continue.
-   Choose **Stop & reset** from the toolbar's right-click menu to finish.
+   Use the square Stop button while running or paused to reset progress.
 
 ![Floating toolbar while clicking](docs/previews/toolbar-running.png)
 
-*From left: drag handle, pause/resume, add target, remove target, hide/show targets,
+*From left: drag handle, pause, status and count, stop, hide/show targets,
 settings, close controls.*
 
 Drag the six-dot handle to move the toolbar; its position is remembered. Moving it
 or opening settings pauses an active run. Hiding target markers keeps clicking;
 closing the controls stops and resets the session.
 
-Choose **Fixed targets** to run the numbered sequence or **Follow pointer** to left-click at the current pointer using the default delay and hold duration. Switching modes resets progress and keeps your fixed targets. In pointer mode, start with the keyboard to avoid clicking where the play button was.
+Choose **Fixed targets** to run the numbered sequence or **Follow pointer** to left-click at the current pointer using the default delay and hold duration. Switching modes resets progress and keeps your fixed targets. In pointer mode, Play starts a three-second countdown. The keyboard shortcut skips it. When the workspace is in the background, errors appear near the toolbar. Missing permissions reopen the workspace.
 
-In **App settings**, choose the modifiers and key for each shortcut. Enable **Hold shortcut to run** to pause on release. Toolbar buttons still toggle playback. An unavailable combination leaves the previous binding in place.
+Press ⌘, to open **Settings**. Select a shortcut and press the new combination. Esc cancels and the circular arrow restores the default. Enable **Hold shortcut to run** to pause on release. Toolbar buttons still toggle playback. An unavailable combination leaves the previous binding in place. If registration fails at launch, free the shortcut and select **Retry registration**.
 
-The toolbar shows completed actions during playback and pause. A double-click counts as one action. If the toolbar blocks a target, move it away and resume. No step is skipped.
+The toolbar shows completed actions during playback and pause. A double-click counts as one action. If the toolbar or an Auto Clicker window blocks a target, move it away and resume. No step is skipped.
 
 ### Keyboard shortcuts
 
@@ -72,9 +72,9 @@ Use the keyboard to pause if automated mouse movement makes the toolbar hard to 
 
 ## Customize clicks
 
-Set defaults in **Click settings**, then apply them to new targets or all targets.
+Expand **Default click settings** in the workspace. Changing the plan resets paused progress. Switching back to fixed cycles restores the previous count. Press Return or leave the field to save valid defaults. Invalid entries revert. Save or cancel the target editor before applying bulk changes. Speed presets account for hold duration. Confirm bulk changes to replace delay, hold duration and radius on existing targets.
 Edit an individual target when it needs a different click type, timing or repeat
-count. A cycle runs every target in order; set the cycle count to `0` to keep going
+count. A cycle runs every target in order; choose **Until stopped** to keep going
 until stopped. Delay is measured before each click and excludes hold duration;
 actual speed depends on macOS and the target app.
 

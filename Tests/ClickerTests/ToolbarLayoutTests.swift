@@ -6,7 +6,7 @@ final class ToolbarLayoutTests: XCTestCase {
 
     func testDefaultIsCenteredBelowMenuBar() {
         let point = ToolbarLayout.origin(saved: nil, screens: [main], preferred: main)
-        XCTAssertEqual(point.x, 578)
+        XCTAssertEqual(point.x + ToolbarLayout.size.width / 2, main.midX)
         XCTAssertEqual(point.y, 812)
         XCTAssertEqual(point.y + ToolbarLayout.size.height, main.maxY - 16)
     }
