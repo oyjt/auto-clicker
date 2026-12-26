@@ -42,7 +42,7 @@ struct AutoClickerApp: App {
         }
         Window(engine.t("应用设置", "Settings"), id: "preferences") {
             PreferencesView(engine: engine)
-        }.defaultSize(width: 500, height: 590)
+        }.defaultSize(width: 500, height: 720)
     }
 }
 
@@ -100,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !engine.runKeyAvailable || !engine.captureKeyAvailable {
             engine.message = engine.t("全局快捷键被占用，请通过悬浮栏或菜单栏停止。", "The global shortcut is unavailable. Use the floating toolbar or menu bar to stop.")
         }
-        engine.onRunningChanged = { [weak self] running in self?.updateEscapeHotkey(running) }
+        engine.setEscapeEnabled = { [weak self] running in self?.updateEscapeHotkey(running) }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "cursorarrow.click", accessibilityDescription: engine.appName)
         item.button?.target = self

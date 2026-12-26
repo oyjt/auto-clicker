@@ -40,6 +40,9 @@ struct Preview {
         ] {
             engine.trusted = !name.contains("permission"); engine.appearance = appearance; engine.language = language
             engine.followsPointer = name.hasPrefix("pointer")
+            engine.displays = [Display(id: "preview", frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))]
+            engine.globalEscapeAvailable = true
+            engine.plan.duration = page == "timing" ? 300 : nil
             engine.plan.points = [ClickPoint(x: 1466, y: 436)]
             engine.selection = engine.plan.points[0].id
             if name.hasPrefix("workspace-") {
@@ -49,12 +52,17 @@ struct Preview {
                 second.delay = 100
                 engine.plan.points.append(second)
             }
+            for index in engine.plan.points.indices {
+                var point = engine.plan.points[index]
+                precondition(engine.bindDisplay(&point))
+                engine.plan.points[index] = point
+            }
             engine.phase = name.contains("paused") ? .paused : .ready
             engine.enabled = engine.paused
             engine.completedClicks = engine.paused ? 12 : 0
             engine.completedCycles = engine.paused ? 6 : 0
             let view = NSHostingView(rootView: page == "settings" ? AnyView(PreferencesView(engine: engine, version: Bundle(path: "build/自动点击器.app")?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")) : AnyView(MainView(engine: engine, expanded: page == "timing")))
-            view.frame = CGRect(x: 0, y: 0, width: 500, height: page == "workspace" ? 554 : (page == "settings" ? 590 : 800))
+            view.frame = CGRect(x: 0, y: 0, width: 500, height: page == "workspace" ? 554 : (page == "settings" ? 800 : 940))
             let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
             window.contentView = view
             window.appearance = NSApp.appearance
@@ -65,6 +73,7 @@ struct Preview {
             try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name + ".png"))
             window.orderOut(nil)
         }
+        engine.plan.duration = nil
         engine.followsPointer = false
         engine.language = .zh
         for (name, running, paused, appearance) in [

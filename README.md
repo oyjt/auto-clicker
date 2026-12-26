@@ -53,7 +53,17 @@ Drag the six-dot handle to move the toolbar; its position is remembered. Moving 
 or opening settings pauses an active run. Hiding target markers keeps clicking;
 closing the controls stops and resets the session.
 
-Choose **Fixed targets** to run the numbered sequence or **Follow pointer** to left-click at the current pointer using the default delay and hold duration. Switching modes resets progress and keeps your fixed targets. In pointer mode, Play starts a three-second countdown. The keyboard shortcut skips it. When the workspace is in the background, errors appear near the toolbar. Missing permissions reopen the workspace.
+Choose **Fixed targets** to run the numbered sequence or **Follow pointer** to left-click at the current pointer using the default delay and hold duration. Switching modes resets progress and keeps your fixed targets. By default in pointer mode, Play starts a three-second countdown. The keyboard shortcut skips it. When the workspace is in the background, errors appear near the toolbar. Missing permissions reopen the workspace.
+
+### Timing and safeguards
+
+- After upgrading, review coordinates for unverified targets and choose **Confirm**. Drag markers to adjust them. Enabled unverified targets block fixed clicks.
+- If settings cannot be read, saving and clicking stay disabled. **Back up and reset** saves a local backup of the original data before storing the current settings.
+- Duration and cycles remember their last valid values separately. Failed safeguard checks preserve paused progress.
+- Under **Default click settings → Stop after**, select a duration of 1–86,400 seconds. Countdown and pauses do not count.
+- In **Settings → Run safeguards**, choose a button countdown or pause fixed targets on pointer movement. If Esc is unavailable, pause with the run shortcut.
+- If a display identity, origin or size changes, restore the layout, disable affected targets or use **Move here** and reposition them before starting.
+- For Accessibility issues, use **Reveal running app in Finder** in Settings to check which copy to authorize. Copy the app to Applications before launching.
 
 Press ⌘, to open **Settings**. Select a shortcut and press the new combination. Esc cancels and the circular arrow restores the default. Enable **Hold shortcut to run** to pause on release. Toolbar buttons still toggle playback. An unavailable combination leaves the previous binding in place. If registration fails at launch, free the shortcut and select **Retry registration**.
 
@@ -114,7 +124,7 @@ display-layout changes or loss of Accessibility permission. Clicks inside the
 floating toolbar are skipped to keep its controls accessible.
 
 **How do I update?** Download the newer DMG from Releases, quit the app, and replace
-the copy in Applications. There is no in-app updater. Version 1.3.0 starts with a new click plan. Recreate and verify your targets and timing before running.
+the copy in Applications. There is no in-app updater. Verify displays and positions before starting.
 
 <details>
 <summary>Verify a download</summary>

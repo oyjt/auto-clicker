@@ -9,6 +9,7 @@ final class ClickEngineTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let engine = ClickEngine(defaults: defaults)
+        engine.displays = [Display(id: "A", frame: CGRect(x: 0, y: 0, width: 1440, height: 900))]
         var edited = engine.plan.points[0]
         edited.inheritsDefaults = false
         edited.hold = 25
@@ -177,6 +178,7 @@ extension ClickEngineTests {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        engine.displays = [Display(id: "A", frame: CGRect(x: 0, y: 0, width: 1440, height: 900))]
         var custom = engine.plan.points[0]
         XCTAssertTrue(custom.inheritsDefaults)
         XCTAssertFalse(custom.disabled)
@@ -209,6 +211,7 @@ extension ClickEngineTests {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        engine.displays = [Display(id: "A", frame: CGRect(x: 0, y: 0, width: 1440, height: 900))]
         let location = CGPoint(x: 200, y: 200)
         engine.plan.points = [ClickPoint(x: 400, y: 400)]
         engine.addPoint(at: location)
@@ -222,5 +225,61 @@ extension ClickEngineTests {
         let restored = try XCTUnwrap(engine.plan.points.first { $0.id == id })
         XCTAssertNotEqual(CGPoint(x: restored.x, y: restored.y), location)
         XCTAssertFalse(engine.canUndoDelete)
+    }
+
+    @MainActor
+    func testDisplayBindingAndTimerPersist() throws {
+        let suite = "ClickerTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        engine.plan.duration = 60
+        let frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        engine.displays = [Display(id: "A", frame: frame)]
+        engine.plan.points = [ClickPoint(x: 60, y: 80)]
+        let id = engine.plan.points[0].id
+        XCTAssertTrue(engine.unavailable(engine.plan.points[0]))
+        engine.movePoint(id, to: CGPoint(x: 60, y: 80))
+        let saved = engine.plan
+        let restored = ClickEngine(defaults: defaults, monitorPermissions: false)
+        XCTAssertEqual(restored.remaining, 60)
+        restored.displays = [Display(id: "B", frame: frame)]
+        XCTAssertTrue(restored.unavailable(restored.plan.points[0]))
+        XCTAssertEqual(saved, restored.plan)
+        restored.displays = [Display(id: "A", frame: frame)]
+        XCTAssertFalse(restored.unavailable(restored.plan.points[0]))
+        restored.movePoint(id, to: CGPoint(x: -90, y: 80))
+        XCTAssertEqual(restored.plan, saved)
+        restored.setStopCondition(.cycles)
+        XCTAssertNil(restored.plan.duration)
+        restored.setStopCondition(.duration)
+        XCTAssertEqual(restored.plan.duration, 60)
+    }
+
+    @MainActor
+    func testUnreadablePlanRequiresExplicitRecovery() throws {
+        let suite = "ClickerTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let data = Data("invalid".utf8)
+        defaults.set(data, forKey: "clicker.plan.v2")
+        let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        engine.plan.defaultDelay = 900
+        XCTAssertTrue(engine.needsRecovery)
+        XCTAssertEqual(defaults.data(forKey: "clicker.plan.v2"), data)
+        engine.confirmRecovery()
+        XCTAssertEqual(defaults.data(forKey: "clicker.plan.v2.backup"), data)
+        XCTAssertEqual(ClickEngine(defaults: defaults, monitorPermissions: false).plan.defaultDelay, 900)
+    }
+
+    @MainActor
+    func testFailedShortcutCheckKeepsPausedProgress() {
+        let engine = ClickEngine(monitorPermissions: false)
+        engine.phase = .paused
+        engine.completedClicks = 500
+        engine.runKeyAvailable = false
+        XCTAssertFalse(engine.prepareSafeguards())
+        XCTAssertTrue(engine.paused)
+        XCTAssertEqual(engine.completedClicks, 500)
     }
 }

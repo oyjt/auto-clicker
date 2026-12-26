@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 public enum ClickKind: String, Codable, CaseIterable {
     case left = "左键单击", right = "右键单击", double = "左键双击"
@@ -14,6 +15,8 @@ public struct ClickPoint: Identifiable, Codable, Equatable {
     public var inheritsDefaults = true
     public var disabled = false
     public var id = UUID()
+    public var displayID: String?
+    public var displayFrame: CGRect?
     public var x: Double
     public var y: Double
     public var delay = 50.0
@@ -49,6 +52,12 @@ public struct ClickPlan: Codable, Equatable {
 
     public var points: [ClickPoint] = []
     public var cycles = 0
+    public static let durationRange = 1...86_400
+    public enum StopCondition { case continuous, cycles, duration }
+    public var duration: Int?
+    public var stopCondition: StopCondition {
+        duration != nil ? .duration : (cycles == 0 ? .continuous : .cycles)
+    }
     public var defaultDelay = 50.0
     public var defaultHold = 10.0
     public var defaultRadius = 0.0
@@ -65,6 +74,7 @@ public struct ClickPlan: Codable, Equatable {
 
     public var isValid: Bool {
         !points.isEmpty && points.count <= Self.maximumPoints && points.allSatisfy(\.isValid)
+        && (duration.map { cycles == 0 && Self.durationRange.contains($0) } ?? true)
         && (cycles == 0 || Self.fixedCyclesRange.contains(cycles))
         && defaultDelay.isFinite && ClickPoint.delayRange.contains(defaultDelay)
         && defaultHold.isFinite && ClickPoint.holdRange.contains(defaultHold)

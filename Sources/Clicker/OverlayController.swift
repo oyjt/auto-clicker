@@ -190,7 +190,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
             }
             panel.setFrameOrigin(CGPoint(x: point.x - 32, y: point.y - 32))
             panel.ignoresMouseEvents = engine.running
-            if !point.disabled && !engine.followsPointer && engine.enabled && engine.targetsVisible { panel.orderFrontRegardless() }
+            if !point.disabled && !engine.unavailable(point) && !engine.followsPointer && engine.enabled && engine.targetsVisible { panel.orderFrontRegardless() }
             else { panel.orderOut(nil) }
         }
         control?.appearance = NSApp.appearance
@@ -277,12 +277,26 @@ struct FloatingControls: View {
             HStack(spacing: 2) {
                 if engine.running || engine.paused {
                     VStack(spacing: 0) {
-                        Text(engine.countdown > 0 ? "\(engine.countdown)…" : engine.statusTitle)
-                            .font(.caption2).foregroundStyle(engine.running ? ClickerTheme.accent : .orange)
-                        Text(engine.completedClicks.formatted(.number.notation(.compactName)))
-                            .monospacedDigit().font(.caption)
+                        HStack(spacing: 2) {
+                            if engine.running && !engine.globalEscapeAvailable {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                    .accessibilityLabel(engine.t("Esc 不可用", "Esc unavailable"))
+                            }
+                            Text(engine.countdown > 0 ? "\(engine.countdown)…" : engine.statusTitle)
+                                .foregroundStyle(engine.running ? ClickerTheme.accent : .orange)
+                        }.font(.caption2)
+                        if engine.plan.duration != nil {
+                            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                                Text(engine.clockText).monospacedDigit().font(.caption2)
+                            }
+                        } else {
+                            Text(engine.completedClicks.formatted(.number.notation(.compactName)))
+                                .monospacedDigit().font(.caption)
+                        }
                     }.frame(width: 56).lineLimit(1).minimumScaleFactor(0.8)
-                        .help(engine.completedClicks.formatted())
+                        .help(engine.running && !engine.globalEscapeAvailable
+                              ? engine.t("Esc 不可用，按 \(engine.runKey.value) 暂停", "Esc unavailable. Pause with \(engine.runKey.value)")
+                              : engine.pauseHint ?? engine.completedClicks.formatted())
                     control("stop.fill", engine.stopHelp) { engine.stop() }
                 } else if engine.followsPointer {
                     Text(engine.t("跟随鼠标", "Follow pointer")).font(.caption)

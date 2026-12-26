@@ -63,8 +63,8 @@ appearance preferences and restores their previous values when it finishes.
 ## Runtime details
 
 - Targets use logical screen points (pt), including Retina and multiple displays.
-  Random positions stay within the target's screen. Offscreen targets move back
-  to the main screen after a display is removed.
+  Random positions stay within the target's screen. Fixed targets retain their display
+  UUID and frame. A mismatch blocks execution until explicitly resolved.
 - A 50 ms delay plus a 10 ms hold has a theoretical ceiling of about 16.7 single
   clicks per second. Actual delivery depends on scheduling and the target app.
   Double-click mouse events have a 40 ms gap.

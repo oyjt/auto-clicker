@@ -6,6 +6,26 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-27
+
+**升级提示** 从 v1.3.0 升级后，请在工作台核对标为「待确认」的坐标，逐个点击「确认位置」或停用对应位置，再启动固定位置点击。
+
+**Upgrade note** After upgrading from v1.3.0, review each unverified target in the workspace. Choose Confirm or disable it before starting fixed clicks.
+
+本版新增定时停止、可选启动倒计时和移动鼠标暂停。屏幕布局变化时保留原位置，启动保护检查失败时保留暂停进度。设置页可在访达中定位当前应用副本。
+
+### Added
+
+- Review unbound coordinates before clicking and back up unreadable settings before resetting.
+- Remember timed and fixed-cycle limits independently. Keep progress when shortcut or pointer monitoring checks fail.
+- Stop after a set duration, choose a button countdown and optionally pause fixed targets on mouse movement.
+- Check the running copy in Finder and identify other registered copies when troubleshooting Accessibility.
+
+### Fixed
+
+- Keep targets on their original display. Block execution on a mismatched display until targets are moved, disabled or reconnected.
+- Warn when Esc is unavailable and prevent unattended clicking if neither global control shortcut is available.
+
 ## [1.3.0] - 2026-12-27
 
 **升级提示** 本版使用独立的点击方案，旧版位置和点击参数不会迁移。请在首次运行前重新配置并核对位置。

@@ -86,6 +86,14 @@ struct PreferencesView: View {
                 LabeledContent(engine.t("停止当前执行", "Stop current run"), value: engine.running && !engine.globalEscapeAvailable
                     ? engine.t("Esc 不可用", "Esc unavailable") : engine.t("运行时按 Esc", "Esc while running"))
             }
+            Section(engine.t("运行保护", "Run safeguards")) {
+                Picker(engine.t("按钮启动倒计时", "Button countdown"), selection: $engine.startDelay) {
+                    Text(engine.t("默认（仅跟随鼠标 3 秒）", "Default (3s for pointer only)")).tag(-1)
+                    Text(engine.t("关闭", "Off")).tag(0)
+                    ForEach([1, 3, 5], id: \.self) { seconds in Text("\(seconds) s").tag(seconds) }
+                }
+                Toggle(engine.t("固定位置运行时，移动鼠标暂停", "Pause fixed targets on pointer movement"), isOn: $engine.pauseOnMove)
+            }.disabled(engine.running)
             Section(engine.t("权限", "Permissions")) {
                 HStack {
                     Label(engine.t("辅助功能", "Accessibility"), systemImage: "hand.raised")
@@ -93,6 +101,7 @@ struct PreferencesView: View {
                     Label(engine.trusted ? engine.t("已授权", "Allowed") : engine.t("未授权", "Not allowed"), systemImage: engine.trusted ? "checkmark.circle.fill" : "exclamationmark.circle").foregroundStyle(engine.trusted ? ClickerTheme.accent : .secondary)
                     Button(engine.t("系统设置", "System Settings")) { engine.requestPermission() }
                 }
+                InstallationHelp(engine: engine)
             }
             Section(engine.t("关于", "About")) {
                 HStack {
@@ -114,5 +123,38 @@ struct PreferencesView: View {
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
                 if capture != nil { error = nil; stopRecording() }
             }
+    }
+}
+
+struct InstallationHelp: View {
+    let engine: ClickEngine
+    private let app = Bundle.main.bundleURL
+    @State private var copies: [URL] = []
+    @State private var showInstallHint = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if showInstallHint {
+                Text(engine.t("请先将应用复制到「应用程序」，再从那里启动并授权。", "Copy to Applications, then launch and authorize that copy.")).foregroundStyle(.orange)
+            }
+            if !copies.isEmpty {
+                Text(engine.t("发现其他副本，请确认授权的是当前应用。", "Other copies found. Grant access to the running app.")).foregroundStyle(.orange)
+                ForEach(copies, id: \.self) { url in Text(url.path).textSelection(.enabled) }
+            }
+            Button(engine.t("在访达中显示当前副本", "Reveal running app in Finder")) {
+                NSWorkspace.shared.activateFileViewerSelecting([app])
+            }
+        }.font(.caption)
+        .onAppear(perform: refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+    }
+
+    private func refresh() {
+        let readOnly = try? app.resourceValues(forKeys: [.volumeIsReadOnlyKey]).volumeIsReadOnly
+        showInstallHint = app.path.contains("/AppTranslocation/") || (app.path.hasPrefix("/Volumes/") && readOnly == true)
+        guard let id = Bundle.main.bundleIdentifier else { return }
+        copies = NSWorkspace.shared.urlsForApplications(withBundleIdentifier: id).filter {
+            $0.resolvingSymlinksInPath().path != app.resolvingSymlinksInPath().path && FileManager.default.fileExists(atPath: $0.path)
+        }
     }
 }

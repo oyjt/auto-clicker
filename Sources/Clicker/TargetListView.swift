@@ -29,7 +29,7 @@ struct TargetListView: View {
                 Button { engine.addPoint() } label: { Label(engine.t("添加位置", "Add target"), systemImage: "plus") }
                     .disabled(!engine.canAddPoint)
             }
-            if !engine.hasTargets {
+            if engine.activeCount == 0 {
                 Text(engine.t("所有位置已停用。右键点击位置即可启用。", "All targets are off. Right-click a target to enable it.")).foregroundStyle(.orange)
             }
             VStack(spacing: 0) {
@@ -91,17 +91,31 @@ struct TargetListView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
                         Text(engine.kindName(point.kind)).font(.system(size: 13, weight: .medium))
-                        if point.disabled {
+                        if engine.canConfirm(point) {
+                            Text(engine.t("待确认", "Unverified")).font(.caption).foregroundStyle(.orange)
+                        } else if engine.unavailable(point) {
+                            Text(engine.t("屏幕不匹配", "Display changed")).font(.caption).foregroundStyle(.orange)
+                        } else if point.disabled {
                             Text(engine.t("已停用", "Off")).font(.caption).foregroundStyle(.secondary)
                         } else if !point.inheritsDefaults {
                             Text(engine.t("自定义", "Custom")).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Text(targetSummary(point))
+                    Text(engine.canConfirm(point) ? "X \(Int(point.x)) · Y \(Int(point.y))" : targetSummary(point))
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text(verbatim: "\(Int(point.x)), \(Int(point.y))").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).monospacedDigit()
+                if engine.canConfirm(point) {
+                    Button(engine.t("确认位置", "Confirm")) {
+                        engine.movePoint(point.id, to: CGPoint(x: point.x, y: point.y))
+                        engine.overlays?.refresh()
+                    }.disabled(engine.running)
+                    .help(engine.t("在当前屏幕上保留坐标", "Keep coordinates on the current display") + " (\(Int(point.x)), \(Int(point.y)))")
+                } else if engine.unavailable(point) {
+                    Button(engine.t("移至此屏", "Move here")) { engine.relocate(point.id) }.disabled(engine.running)
+                } else {
+                    Text(verbatim: "\(Int(point.x)), \(Int(point.y))").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).monospacedDigit()
+                }
             }
             .contentShape(Rectangle())
             .opacity(point.disabled ? 0.6 : 1)

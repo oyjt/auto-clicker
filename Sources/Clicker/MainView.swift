@@ -9,6 +9,7 @@ struct MainView: View {
     @State var expanded = false
     @State private var help = false
     @State private var confirm = false
+    @State private var reset = false
     @FocusState private var editingDelay: Bool
     @State private var keyboardMonitor: Any?
     var body: some View {
@@ -16,6 +17,18 @@ struct MainView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
+                    if engine.needsRecovery {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label(engine.t("无法读取点击配置", "Cannot read click settings"), systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                            Text(engine.t("原数据已保留。重置前不会保存修改或执行点击。", "Original data kept. Saving and clicking are disabled until reset."))
+                            Button(engine.t("备份并重置…", "Back up and reset…")) { reset = true }
+                                .alert(engine.t("备份原数据并保存当前配置？", "Back up original data and save current settings?"), isPresented: $reset) {
+                                    Button(engine.t("取消", "Cancel"), role: .cancel) {}
+                                    Button(engine.t("备份并重置", "Back up and reset")) { engine.confirmRecovery() }
+                                }
+                        }
+                    }
                     Picker(engine.t("点击模式", "Click mode"), selection: Binding(get: { engine.followsPointer }, set: { follow in
                         if engine.overlays?.finishEditing() != false { engine.followsPointer = follow }
                     })) {
@@ -88,7 +101,7 @@ struct MainView: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(engine.t("移到目标上，用快捷键开始", "Move to the target and use the shortcut"), systemImage: "cursorarrow")
                 .font(.headline)
-            Text(engine.t("点击播放按钮后有 3 秒时间移动鼠标。固定位置已保留。", "Play gives you 3 seconds to move the pointer. Fixed targets are saved."))
+            Text(engine.t("按钮启动倒计时：\(engine.delaySeconds) 秒。快捷键立即开始。", "Button countdown: \(engine.delaySeconds)s. Shortcuts start immediately."))
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Text(engine.t("延迟 \(engine.plan.defaultDelay.formatted()) ms · 按住 \(engine.plan.defaultHold.formatted()) ms", "Delay \(engine.plan.defaultDelay.formatted()) ms · Hold \(engine.plan.defaultHold.formatted()) ms"))
         }
@@ -102,18 +115,19 @@ struct MainView: View {
             Button(engine.t("重新检测", "Check again")) { engine.refreshPermission(); help = !engine.trusted }
         }
         DisclosureGroup(engine.t("已开启仍无法点击？", "Already enabled?"), isExpanded: $help) {
+            InstallationHelp(engine: engine)
             Text(engine.t("更新后可能仍保留旧授权。退出应用，移除旧条目，再添加当前副本：", "After updating, quit the app, remove the old entry and add this copy:") + "\n" + Bundle.main.bundlePath)
                 .font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var cycles: String {
-        engine.plan.cycles == 0 ? engine.t("持续循环", "Until stopped") : engine.t("循环 \(engine.plan.cycles) 轮", "\(engine.plan.cycles) cycles")
+        if let seconds = engine.plan.duration { return engine.t("定时 \(seconds) 秒", "Timer · \(seconds)s") }
+        return engine.plan.cycles == 0 ? engine.t("持续循环", "Until stopped") : engine.t("循环 \(engine.plan.cycles) 轮", "\(engine.plan.cycles) cycles")
     }
 
     private var elapsedLabel: some View {
-        let seconds = engine.elapsed
-        return Text(String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)).monospacedDigit()
+        Text((engine.remaining == nil ? "" : engine.t("剩余 ", "Left ")) + engine.clockText).monospacedDigit()
     }
 
     private var statusIcon: String {
@@ -152,6 +166,7 @@ struct MainView: View {
         Group {
             if engine.phase != .ready {
                 progressText
+                if let hint = engine.pauseHint { Text(hint).font(.caption) }
             } else {
                 Text((engine.followsPointer ? engine.t("左键单击", "Left click") : engine.t("\(engine.activeCount) 个启用位置", engine.activeCount == 1 ? "1 active target" : "\(engine.activeCount) active targets")) + " · " + cycles)
             }
@@ -175,6 +190,7 @@ struct MainView: View {
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
                 if engine.running && engine.globalEscapeAvailable { Text(engine.t("Esc 停止", "Esc to stop")).font(.caption) }
+                else if engine.running { Text(engine.t("Esc 不可用", "Esc unavailable")).font(.caption).foregroundStyle(.orange) }
                 else if engine.holdToRun { Text(engine.t("按住运行", "Hold to run")).font(.caption) }
             }.foregroundStyle(.secondary)
         }
@@ -218,14 +234,33 @@ struct MainView: View {
             }
             Divider()
             HStack {
-                Picker(engine.t("循环", "Repeat"), selection: Binding(get: { engine.plan.cycles != 0 }, set: { engine.commitField?(); engine.setFixedCycles($0) })) {
-                    Text(engine.t("持续循环", "Until stopped")).tag(false)
-                    Text(engine.t("指定轮数", "Fixed cycles")).tag(true)
+                Picker(engine.t("结束条件", "Stop after"), selection: Binding(
+                    get: { engine.plan.stopCondition }, set: engine.setStopCondition
+                )) {
+                    Text(engine.t("持续循环", "Until stopped")).tag(ClickPlan.StopCondition.continuous)
+                    Text(engine.t("指定轮数", "Cycles")).tag(ClickPlan.StopCondition.cycles)
+                    Text(engine.t("指定时长", "Duration")).tag(ClickPlan.StopCondition.duration)
                 }
-                if engine.plan.cycles != 0 {
+                if engine.plan.duration != nil {
+                    ValidatedNumber(engine: engine, title: engine.t("时长", "Duration"),
+                                    value: Binding(get: { engine.plan.duration ?? 300 }, set: { engine.plan.duration = $0 }),
+                                    range: ClickPlan.durationRange, format: IntegerFormatStyle<Int>.number.grouping(.never))
+                        .frame(width: 76)
+                    Text(engine.t("秒", "sec"))
+                } else if engine.plan.cycles != 0 {
                     ValidatedNumber(engine: engine, title: engine.t("轮数", "Cycles"), value: $engine.plan.cycles,
                                     range: ClickPlan.fixedCyclesRange, format: IntegerFormatStyle<Int>.number.grouping(.never))
                         .frame(width: 86)
+                }
+            }
+            if engine.plan.duration != nil {
+                HStack {
+                    ForEach([1, 5, 10], id: \.self) { minutes in
+                        Button(engine.t("\(minutes) 分钟", "\(minutes) min")) {
+                            engine.commitField?()
+                            engine.plan.duration = minutes * 60
+                        }
+                    }
                 }
             }
             if !engine.followsPointer {
