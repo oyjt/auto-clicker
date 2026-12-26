@@ -30,6 +30,7 @@ final class ClickEngine: ObservableObject {
         didSet {
             if running != oldValue.active {
                 if !running { highlightedPoint = nil }
+                updatePermissionTimer()
                 onRunningChanged?(running)
             }
         }
@@ -55,6 +56,7 @@ final class ClickEngine: ObservableObject {
     func refreshPermission() {
         let allowed = AXIsProcessTrusted()
         if trusted != allowed { trusted = allowed }
+        updatePermissionTimer()
         if running && !allowed {
             stop()
             message = t("辅助功能权限已关闭，点击已停止。", "Accessibility access was revoked. Clicking stopped.")
@@ -96,9 +98,7 @@ final class ClickEngine: ObservableObject {
         }
         var copy = plan
         for index in copy.points.indices {
-            copy.points[index].delay = plan.defaultDelay
-            copy.points[index].hold = plan.defaultHold
-            copy.points[index].radius = plan.defaultRadius
+            copy.points[index].inheritsDefaults = true
         }
         plan = copy
         save()
@@ -128,6 +128,10 @@ final class ClickEngine: ObservableObject {
             if heldRun { pause() }
             heldRun = false
         } else if holdToRun && !running {
+            if overlays?.hasPendingChanges == true {
+                message = t("请先保存或取消位置编辑，再按住快捷键运行。", "Save or cancel your edits before holding the run shortcut.")
+                return
+            }
             start()
             heldRun = running
         } else {
@@ -163,7 +167,14 @@ final class ClickEngine: ObservableObject {
             alertMessage = newValue
         }
     }
-    @Published var selection: UUID?
+    @Published var selection: UUID? {
+        didSet { overlays?.redrawHighlights(oldValue, selection) }
+    }
+    @Published private var deleted: [(point: ClickPoint, index: Int)] = []
+    var canUndoDelete: Bool { !running && !followsPointer && !deleted.isEmpty && plan.points.count < ClickPlan.maximumPoints }
+    var activeCount: Int { plan.points.lazy.filter { !$0.disabled }.count }
+    var hasTargets: Bool { followsPointer || plan.points.contains { !$0.disabled } }
+
     @Published private(set) var highlightedPoint: UUID? {
         didSet { overlays?.redrawHighlights(oldValue, highlightedPoint) }
     }
@@ -185,11 +196,38 @@ final class ClickEngine: ObservableObject {
     private var task: Task<Void, Never>?
     private var pressed: (CGPoint, CGMouseButton)?
     private var permissionTimer: Timer?
+    private let monitorPermissions: Bool
+
+    private let permissionWindows = NSHashTable<NSWindow>.weakObjects()
+
+    func observePermissionWindow(_ window: NSWindow) {
+        guard monitorPermissions else { return }
+        permissionWindows.add(window)
+        updatePermissionTimer()
+    }
+
+    private func updatePermissionTimer() {
+        guard monitorPermissions else { return }
+        let needsPolling = running || (!trusted && NSApp != nil && !NSApp.isHidden && permissionWindows.allObjects.contains {
+            $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible)
+        })
+        guard needsPolling else {
+            permissionTimer?.invalidate()
+            permissionTimer = nil
+            return
+        }
+        guard permissionTimer == nil else { return }
+        permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            Task { @MainActor in self.refreshPermission() }
+        }
+    }
     private let defaults: UserDefaults
-    private let storageKey = "clicker.plan.v1"
+    private let storageKey = "clicker.plan.v2"
 
     init(defaults: UserDefaults = .standard, monitorPermissions: Bool = true) {
         self.defaults = defaults
+        self.monitorPermissions = monitorPermissions
         if let data = defaults.data(forKey: storageKey),
            let stored = try? JSONDecoder().decode(ClickPlan.self, from: data), stored.isValid {
             plan = stored
@@ -204,10 +242,13 @@ final class ClickEngine: ObservableObject {
         captureKey = Shortcut.load(defaults.string(forKey: "captureKey")) ?? .capture
         selection = plan.points.first?.id
         guard monitorPermissions else { return }
-        permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.refreshPermission()
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.refreshPermission() }
+        }
+        for name in [NSWindow.didChangeOcclusionStateNotification, NSApplication.didHideNotification,
+                     NSApplication.didUnhideNotification, NSWindow.willCloseNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in self?.updatePermissionTimer() }
             }
         }
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
@@ -242,12 +283,13 @@ final class ClickEngine: ObservableObject {
         else { overlays?.hide() }
     }
 
-    func freePosition(in frame: CGRect) -> CGPoint? {
+    func freePosition(in frame: CGRect, near origin: CGPoint? = nil) -> CGPoint? {
         let bounds = frame.insetBy(dx: 32, dy: 32)
+        let center = origin ?? CGPoint(x: frame.midX, y: frame.midY)
         for ring in 0...8 {
             for y in -ring...ring {
                 for x in -ring...ring where max(abs(x), abs(y)) == ring {
-                    let pos = CGPoint(x: frame.midX + CGFloat(x * 66), y: frame.midY + CGFloat(y * 66))
+                    let pos = CGPoint(x: center.x + CGFloat(x * 66), y: center.y + CGFloat(y * 66))
                     if bounds.contains(pos), overlays?.coversControl(pos) != true,
                        !plan.points.contains(where: { abs($0.x - pos.x) < 64 && abs($0.y - pos.y) < 64 }) {
                         return pos
@@ -258,13 +300,17 @@ final class ClickEngine: ObservableObject {
         return nil
     }
 
+    private func available(_ pos: CGPoint) -> Bool {
+        overlays?.coversControl(pos) != true &&
+            !plan.points.contains { hypot($0.x - pos.x, $0.y - pos.y) < 1 }
+    }
+
     func addPoint(at captured: CGPoint? = nil) {
         commitField?()
         guard canAddPoint else { return }
         let frame = NSScreen.main?.visibleFrame ?? .zero
         guard let pos = captured ?? freePosition(in: frame),
-              overlays?.coversControl(pos) != true,
-              !plan.points.contains(where: { hypot($0.x - pos.x, $0.y - pos.y) < 1 }) else {
+              available(pos) else {
             message = t("位置已占用，请移动指针或操作栏。", "Position occupied. Move the pointer or toolbar.")
             return
         }
@@ -284,9 +330,71 @@ final class ClickEngine: ObservableObject {
 
     func deletePoint(_ id: UUID? = nil) {
         guard !running, plan.points.count > 1 else { return }
-        let target = id ?? selection ?? plan.points.last!.id
-        plan.points.removeAll { $0.id == target }
-        selection = plan.points.last?.id
+        guard let target = id ?? selection else { return }
+        guard let index = plan.points.firstIndex(where: { $0.id == target }) else { return }
+        overlays?.closeEditorIfDeleting(target)
+        deleted.append((plan.points.remove(at: index), index))
+        if deleted.count > ClickPlan.maximumPoints { deleted.removeFirst() }
+        selection = plan.points[min(index, plan.points.count - 1)].id
+        save()
+        overlays?.refresh()
+    }
+
+    func undoDelete() {
+        undoDelete(on: NSScreen.screens.map { $0.frame })
+    }
+
+    func undoDelete(on screens: [CGRect]) {
+        guard canUndoDelete, var item = deleted.last else { return }
+        let original = CGPoint(x: item.point.x, y: item.point.y)
+        let screen = screens.first { $0.contains(original) }
+        if screen == nil || !available(original) {
+            guard let frame = screen ?? screens.first,
+                  let pos = screen.flatMap({ freePosition(in: $0, near: original) }) ?? freePosition(in: frame) else {
+                message = t("没有可用位置，请腾出空间后再次撤销。", "No free position. Make space and retry undo.")
+                return
+            }
+            item.point.x = pos.x
+            item.point.y = pos.y
+            message = t("原位置不可用，已在空闲处恢复，请确认坐标。", "Restored at a free location. Check the new coordinates.")
+        }
+        deleted.removeLast()
+        plan.points.insert(item.point, at: min(item.index, plan.points.count))
+        selection = item.point.id
+        save()
+        overlays?.refresh()
+    }
+
+    func reorder(_ id: UUID, before next: UUID?) {
+        guard !running, !followsPointer, id != next,
+              let from = plan.points.firstIndex(where: { $0.id == id }),
+              overlays?.finishEditing() != false else { return }
+        var points = plan.points
+        let point = points.remove(at: from)
+        points.insert(point, at: points.firstIndex { $0.id == next } ?? points.endIndex)
+        plan.points = points
+        selection = id
+        save()
+        overlays?.refresh()
+    }
+
+    func togglePoint(_ id: UUID) {
+        guard !running, !followsPointer, let i = plan.points.firstIndex(where: { $0.id == id }),
+              overlays?.finishEditing() != false else { return }
+        if plan.points[i].disabled {
+            let old = CGPoint(x: plan.points[i].x, y: plan.points[i].y)
+            if !NSScreen.screens.contains(where: { $0.frame.contains(old) }) {
+                guard let frame = NSScreen.main?.visibleFrame, let pos = freePosition(in: frame) else {
+                    message = t("原显示器不可用，请连接后重试。", "Reconnect the original display and try again.")
+                    return
+                }
+                plan.points[i].x = pos.x
+                plan.points[i].y = pos.y
+                message = t("原显示器不可用，已移到主屏幕，请重新定位。", "Display unavailable. Reposition the target on the main screen.")
+            }
+        }
+        plan.points[i].disabled.toggle()
+        selection = id
         save()
         overlays?.refresh()
     }
@@ -313,7 +421,7 @@ final class ClickEngine: ObservableObject {
     func keepPointsOnScreen() {
         let screens = NSScreen.screens.map(\.frame)
         guard let main = screens.first else { return }
-        for index in plan.points.indices {
+        for index in plan.points.indices where !plan.points[index].disabled {
             let point = CGPoint(x: plan.points[index].x, y: plan.points[index].y)
             if !screens.contains(where: { $0.contains(point) }) {
                 if let pos = freePosition(in: main) {
@@ -352,8 +460,11 @@ final class ClickEngine: ObservableObject {
     }
 
     var executionPlan: ClickPlan {
-        guard followsPointer else { return plan }
         var result = plan
+        if !followsPointer {
+            result.points = plan.points.compactMap { $0.disabled ? nil : plan.resolved($0) }
+            return result
+        }
         var point = ClickPoint(x: 0, y: 0)
         point.delay = plan.defaultDelay
         point.hold = plan.defaultHold
@@ -369,14 +480,15 @@ final class ClickEngine: ObservableObject {
     }
 
     func start(fromButton: Bool = false) {
-        guard !running, !recording else { return }
+        guard !running, !recording, overlays?.finishEditing() != false else { return }
         commitField?()
-        trusted = AXIsProcessTrusted()
+        guard hasTargets else { message = t("请至少启用一个点击位置。", "Enable at least one target."); return }
+        refreshPermission()
         guard trusted else { message = t("请先在系统设置中允许“自动点击器”使用辅助功能。", "Allow Auto Clicker in System Settings → Privacy & Security → Accessibility first."); return }
         guard plan.isValid else { message = t("点击参数无效，请检查各项数值。", "Invalid click settings. Check the values before starting."); return }
         if !enabled { setEnabled(true) }
         keepPointsOnScreen()
-        if !followsPointer && checkObstruction(plan.points.contains { overlays?.coversControl(CGPoint(x: $0.x, y: $0.y)) == true }) { return }
+        if !followsPointer && checkObstruction(plan.points.contains { !$0.disabled && overlays?.coversControl(CGPoint(x: $0.x, y: $0.y)) == true }) { return }
         if !paused || activePlan != plan {
             accumulated = 0
             progress = ClickProgress()

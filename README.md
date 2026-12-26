@@ -72,7 +72,13 @@ Use the keyboard to pause if automated mouse movement makes the toolbar hard to 
 
 ## Customize clicks
 
-Expand **Default click settings** in the workspace. Changing the plan resets paused progress. Switching back to fixed cycles restores the previous count. Press Return or leave the field to save valid defaults. Invalid entries revert. Save or cancel the target editor before applying bulk changes. Speed presets account for hold duration. Confirm bulk changes to replace delay, hold duration and radius on existing targets.
+Click a row or marker to select it. Drag the leading grip to reorder targets. Right-click to disable, enable or move a target. Disabled targets keep their number and coordinates but hide their marker and skip playback. In the workspace, Delete removes the selected target and ⌘Z restores a deletion from this session outside text fields.
+
+New targets follow global delay, hold duration and radius. Double-click a target to change inheritance. Click type, repetitions and random delay stay independent. Turning off inheritance restores custom values.
+
+If the original location is unavailable, undo tries a free position and asks you to check it. If no space is available, retry later. Save or cancel pending target edits before using Hold to Run.
+
+Expand **Default click settings** in the workspace. Changing the plan resets paused progress. Switching back to fixed cycles restores the previous count. Press Return or leave the field to save valid defaults. Invalid entries revert. Save or cancel the target editor before applying bulk changes. Speed presets account for hold duration. Confirm bulk changes to link all targets to global delay, hold duration and radius.
 Edit an individual target when it needs a different click type, timing or repeat
 count. A cycle runs every target in order; choose **Until stopped** to keep going
 until stopped. Delay is measured before each click and excludes hold duration;
@@ -108,7 +114,7 @@ display-layout changes or loss of Accessibility permission. Clicks inside the
 floating toolbar are skipped to keep its controls accessible.
 
 **How do I update?** Download the newer DMG from Releases, quit the app, and replace
-the copy in Applications. There is no in-app updater.
+the copy in Applications. There is no in-app updater. Version 1.3.0 starts with a new click plan. Recreate and verify your targets and timing before running.
 
 <details>
 <summary>Verify a download</summary>

@@ -6,6 +6,23 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-27
+
+**升级提示** 本版使用独立的点击方案，旧版位置和点击参数不会迁移。请在首次运行前重新配置并核对位置。
+
+**Upgrade note** This version starts with a new click plan. Recreate and verify your targets and timing before starting. Previous plans remain stored separately.
+
+### Added
+
+- Select and reorder targets, temporarily disable them, and undo deletions in the workspace.
+- New targets follow global timing and radius. Double-click a target to customize it.
+
+### Fixed
+
+- Preserve custom values when linking targets. Keep disabled positions stationary when displays change.
+- Avoid restoring a target over another target. Block hold-to-run while edits are pending.
+- Ask before discarding pending target edits. Skip disabled targets and avoid extra validation and idle permission checks.
+
 ## [1.2.0] - 2026-12-16
 
 ### Fixed

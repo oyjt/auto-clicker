@@ -11,6 +11,8 @@ public struct ClickPoint: Identifiable, Codable, Equatable {
     public static let randomDelayRange = 0.0...60_000
     public static let repetitionRange = 1...100_000
 
+    public var inheritsDefaults = true
+    public var disabled = false
     public var id = UUID()
     public var x: Double
     public var y: Double
@@ -50,6 +52,15 @@ public struct ClickPlan: Codable, Equatable {
     public var defaultDelay = 50.0
     public var defaultHold = 10.0
     public var defaultRadius = 0.0
+
+    public func resolved(_ point: ClickPoint) -> ClickPoint {
+        guard point.inheritsDefaults else { return point }
+        var copy = point
+        copy.delay = defaultDelay
+        copy.hold = defaultHold
+        copy.radius = defaultRadius
+        return copy
+    }
     public init() {}
 
     public var isValid: Bool {

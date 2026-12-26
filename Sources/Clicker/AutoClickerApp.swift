@@ -11,12 +11,20 @@ struct AutoClickerApp: App {
         Window(engine.appName, id: "main") {
             MainView(engine: engine)
                 .onAppear { delegate.configure(engine) }
-                .onExitCommand { engine.stop() }
+                .onExitCommand { if engine.running { engine.stop() } }
+                .onDeleteCommand {
+                    guard !engine.followsPointer, !(NSApp.keyWindow?.firstResponder is NSTextView) else { return }
+                    engine.deletePoint()
+                }
         }
         .defaultSize(width: 500, height: 554)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(after: .undoRedo) {
+                Button(engine.t("撤销删除位置", "Undo Delete Target")) { engine.undoDelete() }
+                    .disabled(!engine.canUndoDelete)
+            }
             CommandGroup(replacing: .appSettings) {
                 Button(engine.t("设置…", "Settings…")) {
                     engine.overlays?.showSettings()
@@ -25,7 +33,7 @@ struct AutoClickerApp: App {
             CommandMenu(engine.t("点击控制", "Click Controls")) {
                 Button(engine.enabled ? engine.t("关闭悬浮控制", "Close floating controls") : engine.t("启动悬浮控制", "Show floating controls")) { engine.setEnabled(!engine.enabled) }
                     .keyboardShortcut("o", modifiers: [.command, .shift])
-                Button(engine.runActionTitle) { engine.toggleRunning(fromButton: true) }
+                Button(engine.runActionTitle) { engine.toggleRunning(fromButton: true) }.disabled(!engine.hasTargets)
                 Button(engine.t("停止并重置", "Stop & reset")) { engine.stop() }.disabled(!engine.running && !engine.paused)
                 Divider()
                 Button(engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(!engine.canAddPoint)
@@ -120,6 +128,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let engine, let item = statusItem else { return }
         let menu = NSMenu()
         let toggle = NSMenuItem(title: engine.runActionTitle, action: #selector(toggleRun), keyEquivalent: "")
+        menu.autoenablesItems = false
+        toggle.isEnabled = engine.hasTargets
         toggle.target = self
         menu.addItem(toggle)
         if engine.running || engine.paused {
@@ -156,6 +166,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !flag { engine?.overlays?.showMain() }
         return true
     }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        engine?.overlays?.finishEditing() == false ? .terminateCancel : .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         engine?.stop()
         engine?.save()

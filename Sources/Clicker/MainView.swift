@@ -10,37 +10,59 @@ struct MainView: View {
     @State private var help = false
     @State private var confirm = false
     @FocusState private var editingDelay: Bool
+    @State private var keyboardMonitor: Any?
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
-                Picker(engine.t("点击模式", "Click mode"), selection: $engine.followsPointer) {
-                    Text(engine.t("固定位置", "Fixed targets")).tag(false)
-                    Text(engine.t("跟随鼠标", "Follow pointer")).tag(true)
-                }.pickerStyle(.segmented).labelsHidden().disabled(engine.running)
-                VStack(alignment: .leading, spacing: 14) {
-                    if engine.trusted || engine.running { runCard } else { permission }
-                }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-                if engine.followsPointer {
-                    pointer
-                } else { targets }
-                Divider()
-                DisclosureGroup(engine.t("默认点击参数", "Default click settings"), isExpanded: $expanded) {
-                    timing.padding(.top, 10)
-                }.font(.headline)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: expanded)
-            }.padding(22).frame(maxWidth: 660).frame(maxWidth: .infinity)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: engine.followsPointer)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: engine.plan.points.count)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    Picker(engine.t("点击模式", "Click mode"), selection: Binding(get: { engine.followsPointer }, set: { follow in
+                        if engine.overlays?.finishEditing() != false { engine.followsPointer = follow }
+                    })) {
+                        Text(engine.t("固定位置", "Fixed targets")).tag(false)
+                        Text(engine.t("跟随鼠标", "Follow pointer")).tag(true)
+                    }.pickerStyle(.segmented).labelsHidden().disabled(engine.running)
+                    VStack(alignment: .leading, spacing: 14) {
+                        if engine.trusted || engine.running { runCard } else { permission }
+                    }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+                    if engine.followsPointer {
+                        pointer
+                    } else { TargetListView(engine: engine) }
+                    Divider()
+                    DisclosureGroup(engine.t("默认点击参数", "Default click settings"), isExpanded: $expanded) {
+                        timing.padding(.top, 10)
+                    }.font(.headline)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: expanded)
+                }.padding(22).frame(maxWidth: 660).frame(maxWidth: .infinity)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: engine.followsPointer)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: engine.plan.points.count)
+            }
+            .onChange(of: engine.selection) { id in
+                if let id, !engine.followsPointer { proxy.scrollTo(id) }
+            }
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .frame(minWidth: 470, minHeight: 440)
         .tint(ClickerTheme.accent)
+        .background(PermissionWindow(engine: engine))
         .onAppear {
             engine.applyAppearance()
+            if keyboardMonitor == nil {
+                keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                    guard event.charactersIgnoringModifiers?.lowercased() == "z", event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+                          event.window?.identifier?.rawValue == "main", !(event.window?.firstResponder is NSTextView),
+                          engine.canUndoDelete else { return event }
+                    engine.undoDelete()
+                    return nil
+                }
+            }
             engine.openMain = { openWindow(id: "main") }
             engine.openSettings = { openWindow(id: "preferences") }
+        }
+        .onDisappear {
+            if let keyboardMonitor { NSEvent.removeMonitor(keyboardMonitor) }
+            keyboardMonitor = nil
         }
         .alert(engine.t("需要留意", "Attention"), isPresented: Binding(get: { engine.message != nil && !engine.recording }, set: { if !$0 { engine.message = nil } })) {
             if !engine.trusted { Button(engine.t("打开系统设置", "Open System Settings")) { engine.requestPermission() } }
@@ -108,7 +130,7 @@ struct MainView: View {
         let count = Text(engine.completedClicks.formatted()).fontWeight(.medium)
         let rounds = Text(engine.completedCycles.formatted()).fontWeight(.medium)
         let actions = Text(engine.t("已执行 ", "")) + count + Text(engine.t(" 次", engine.completedClicks == 1 ? " action" : " actions"))
-        if engine.plan.cycles == 0 && (engine.followsPointer || (engine.plan.points.count == 1 && engine.plan.points.first?.repetitions == 1)) {
+        if engine.plan.cycles == 0 && (engine.followsPointer || (engine.activeCount == 1 && engine.plan.points.first(where: { !$0.disabled })?.repetitions == 1)) {
             return actions
         }
         return actions + Text(engine.t(" · 完成 ", " · ")) + rounds + Text(engine.t(" 轮", engine.completedCycles == 1 ? " cycle" : " cycles"))
@@ -131,7 +153,7 @@ struct MainView: View {
             if engine.phase != .ready {
                 progressText
             } else {
-                Text((engine.followsPointer ? engine.t("左键单击", "Left click") : engine.t("\(engine.plan.points.count) 个位置", engine.plan.points.count == 1 ? "1 target" : "\(engine.plan.points.count) targets")) + " · " + cycles)
+                Text((engine.followsPointer ? engine.t("左键单击", "Left click") : engine.t("\(engine.activeCount) 个启用位置", engine.activeCount == 1 ? "1 active target" : "\(engine.activeCount) active targets")) + " · " + cycles)
             }
         }.foregroundStyle(.secondary).monospacedDigit()
         HStack(spacing: 10) {
@@ -139,6 +161,7 @@ struct MainView: View {
                 Label(engine.runActionTitle, systemImage: engine.runSymbol)
                     .id(engine.runSymbol).transition(.opacity)
             }.buttonStyle(RunButtonStyle(primary: true))
+                .disabled(!engine.hasTargets).opacity(engine.hasTargets ? 1 : 0.45)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: engine.runSymbol)
             if engine.running || engine.paused {
                 Button { engine.stop() } label: {
@@ -157,75 +180,13 @@ struct MainView: View {
         }
     }
 
-    @ViewBuilder private var targets: some View {
-        HStack {
-            Text(engine.t("点击位置", "Targets")).font(.headline)
-            Spacer()
-            Button { engine.addPoint() } label: { Label(engine.t("添加位置", "Add target"), systemImage: "plus") }
-                .disabled(!engine.canAddPoint)
-        }
-        VStack(spacing: 0) {
-            ForEach(Array(engine.plan.points.enumerated()), id: \.element.id) { index, point in
-                if index > 0 { Divider().padding(.leading, 64) }
-                targetRow(point, number: index + 1)
-            }
-        }.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-        Text((engine.captureKeyAvailable ? engine.captureKey.value + engine.t(" 在指针处添加", " to add at pointer") : engine.t("取点快捷键不可用", "Capture shortcut unavailable")) + engine.t(" · 拖动标记定位，双击标记或列表行编辑", " · Drag to move · Double-click a marker or row to edit"))
-            .font(.caption).foregroundStyle(.secondary)
-    }
-
-    private func targetSummary(_ point: ClickPoint) -> String {
-        let delay = point.delay.formatted()
-        let hold = point.hold.formatted()
-        let detail = point.repetitions > 1
-            ? engine.t("重复 \(point.repetitions) 次", "Repeat \(point.repetitions)×")
-            : engine.t("按住 \(hold) ms", "Hold \(hold) ms")
-        return engine.t("延迟 \(delay) ms", "Delay \(delay) ms") + " · " + detail
-    }
-
-    private func targetRow(_ point: ClickPoint, number: Int) -> some View {
-        HStack(spacing: 14) {
-            HStack(spacing: 14) {
-                Text("\(number)").font(.system(size: 15, weight: .medium, design: .rounded))
-                    .frame(width: 32, height: 32)
-                    .foregroundStyle(ClickerTheme.accent)
-                    .background(ClickerTheme.green.opacity(engine.running ? 0.20 : 0.09), in: Circle())
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(engine.kindName(point.kind)).font(.system(size: 13, weight: .medium))
-                    Text(targetSummary(point))
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text(verbatim: "\(Int(point.x)), \(Int(point.y))").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).monospacedDigit()
-            }
-            .contentShape(Rectangle())
-            .onTapGesture(count: 2) { engine.overlays?.edit(point.id) }
-            HStack(spacing: 6) {
-                let edit = engine.t("编辑参数", "Edit target")
-                let remove = engine.t("删除位置", "Remove target")
-                Button { engine.overlays?.edit(point.id) } label: { Image(systemName: "pencil") }
-                    .buttonStyle(TargetActionStyle(color: ClickerTheme.accent))
-                    .help(edit).accessibilityLabel(edit + " \(number)")
-                Button { engine.deletePoint(point.id) } label: { Image(systemName: "trash") }
-                    .buttonStyle(TargetActionStyle(color: .red))
-                    .help(engine.plan.points.count == 1 ? engine.t("至少保留一个位置", "Keep at least one target") : remove).accessibilityLabel(remove + " \(number)")
-                    .disabled(engine.plan.points.count == 1)
-            }.disabled(engine.running)
-        }.padding(.horizontal, 16).padding(.vertical, 14)
-        .background(ClickerTheme.green.opacity(engine.highlightedPoint == point.id ? 0.10 : 0), in: RoundedRectangle(cornerRadius: 9))
-        .contentShape(Rectangle())
-        .onHover { engine.highlight(point.id, active: $0) }
-        .onDisappear { engine.highlight(point.id, active: false) }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: engine.highlightedPoint == point.id)
-    }
-
     private var timing: some View {
         VStack(alignment: .leading, spacing: 12) {
             if engine.paused {
                 Label(engine.t("修改点击参数将重置当前进度。", "Changing click settings will reset progress."), systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
-            Text(engine.t("新位置和跟随鼠标使用默认值。无效输入会恢复原值。", "Defaults apply to new targets and pointer mode. Invalid entries revert.")).font(.caption).foregroundStyle(.secondary)
+            Text(engine.t("新位置和跟随鼠标使用全局参数。自定义位置保持独立。", "New targets and pointer mode use global settings. Custom targets stay independent.")).font(.caption).foregroundStyle(.secondary)
             let rates = [1, 5, 10, 20]
             let preset = rates.first { engine.delay(for: $0) == engine.plan.defaultDelay }
             Picker(engine.t("每秒约", "Actions/s ≈"), selection: Binding(
@@ -270,9 +231,9 @@ struct MainView: View {
             if !engine.followsPointer {
                 Button(engine.t("应用到现有 \(engine.plan.points.count) 个位置…", "Apply to existing targets (\(engine.plan.points.count))…")) { confirm = true }
                     .disabled(!engine.plan.isValid)
-                    .alert(engine.t("覆盖所有位置的延迟、按住时长和随机半径？", "Replace delay, hold duration and radius for all targets?"), isPresented: $confirm) {
+                    .alert(engine.t("让所有位置跟随全局延迟、按住时长和半径？", "Link delay, hold and radius for all targets to global settings?"), isPresented: $confirm) {
                         Button(engine.t("取消", "Cancel"), role: .cancel) {}
-                        Button(engine.t("应用", "Apply"), role: .destructive) { engine.applyDefaults() }
+                        Button(engine.t("应用", "Apply")) { engine.applyDefaults() }
                     }
             }
         }.font(.body).padding(16).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
@@ -280,205 +241,23 @@ struct MainView: View {
     }
 }
 
-private struct TargetActionStyle: ButtonStyle {
-    let color: Color
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        let active = enabled && (hovered || configuration.isPressed)
-        return configuration.label
-            .font(.system(size: 14, weight: .medium))
-            .foregroundStyle(enabled ? (active ? color : Color.secondary) : Color(nsColor: .disabledControlTextColor))
-            .frame(width: 28, height: 28)
-            .background(color.opacity(active ? (configuration.isPressed ? 0.22 : 0.11) : 0), in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
-            .onHover { hovered = $0 }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: active)
-    }
-}
-
-struct PreferencesView: View {
-    @ObservedObject var engine: ClickEngine
-    var version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
-    @State private var capture: Bool?
-    @State private var monitor: Any?
-    @State private var error: String?
-
-    private func stopRecording() {
-        if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = nil
-        capture = nil
-        engine.receiveShortcut = nil
-    }
-
-    private func record(_ target: Bool) {
-        stopRecording()
-        error = nil
-        capture = target
-        engine.receiveShortcut = { key in
-            stopRecording()
-            update(key, target)
-        }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode == 53 { error = nil; stopRecording(); return nil }
-            guard let key = Shortcut.recorded(code: Int(event.keyCode), flags: event.modifierFlags) else {
-                error = engine.t("请使用支持的组合键，如 ⌃⌥A。Esc 取消。", "Try a supported combination such as ⌃⌥A. Esc cancels.")
-                return nil
-            }
-            engine.receiveShortcut?(key)
-            return nil
-        }
-    }
-
-    private func update(_ key: Shortcut, _ target: Bool) {
-        error = nil
-        if key == (target ? engine.runKey : engine.captureKey) {
-            error = engine.t("这个组合已用于另一项操作，请换一个快捷键。", "That shortcut is assigned to the other action. Choose a different one.")
-        } else if !engine.changeKey(key, capture: target, report: false) {
-            error = engine.t("快捷键不可用，已保留原组合。", "Shortcut unavailable. Previous shortcut kept.")
-        }
-    }
-
-    private func shortcutRow(_ title: String, capture target: Bool) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            if !(target ? engine.captureKeyAvailable : engine.runKeyAvailable) {
-                Button(engine.t("重试注册", "Retry registration")) {
-                    stopRecording()
-                    update(target ? engine.captureKey : engine.runKey, target)
-                }.foregroundStyle(.orange)
-            }
-            Button(capture == target ? engine.t("请按下快捷键…", "Press shortcut…") : (target ? engine.captureKey : engine.runKey).value) {
-                if capture == target { error = nil; stopRecording() } else { record(target) }
-            }.accessibilityLabel(title)
-            Button { stopRecording(); update(target ? .capture : .run, target) } label: {
-                Label(engine.t("恢复默认", "Restore default"), systemImage: "arrow.counterclockwise").labelStyle(.iconOnly)
-            }.help(engine.t("恢复默认", "Restore default"))
-        }.disabled(engine.running)
-    }
-
-    var body: some View {
-        Form {
-            Section(engine.t("通用", "General")) {
-                Picker(engine.t("外观", "Appearance"), selection: $engine.appearance) {
-                    Text(engine.t("跟随系统", "System")).tag(AppearanceMode.system)
-                    Text(engine.t("浅色", "Light")).tag(AppearanceMode.light)
-                    Text(engine.t("深色", "Dark")).tag(AppearanceMode.dark)
-                }.pickerStyle(.segmented)
-                Picker(engine.t("语言", "Language"), selection: $engine.language) {
-                    Text(engine.t("跟随系统", "System default")).tag(AppLanguage.system)
-                    Text("简体中文").tag(AppLanguage.zh)
-                    Text("English").tag(AppLanguage.en)
-                }
-            }
-            Section(engine.t("快捷键", "Shortcuts")) {
-                shortcutRow(engine.t("开始 / 暂停", "Start / pause"), capture: false)
-                shortcutRow(engine.t("在指针处添加位置", "Add at pointer"), capture: true)
-                if let error { Text(error).foregroundStyle(.orange) }
-                if capture != nil { Text(Shortcut.modifiers.joined(separator: "   ") + "   ·   Esc " + engine.t("取消", "Cancel")).font(.caption) }
-                Toggle(engine.t("按住快捷键运行，松开暂停", "Hold shortcut to run, release to pause"), isOn: $engine.holdToRun).disabled(engine.running)
-                LabeledContent(engine.t("停止当前执行", "Stop current run"), value: engine.running && !engine.globalEscapeAvailable
-                    ? engine.t("Esc 不可用", "Esc unavailable") : engine.t("运行时按 Esc", "Esc while running"))
-            }
-            Section(engine.t("权限", "Permissions")) {
-                HStack {
-                    Label(engine.t("辅助功能", "Accessibility"), systemImage: "hand.raised")
-                    Spacer()
-                    Label(engine.trusted ? engine.t("已授权", "Allowed") : engine.t("未授权", "Not allowed"), systemImage: engine.trusted ? "checkmark.circle.fill" : "exclamationmark.circle").foregroundStyle(engine.trusted ? ClickerTheme.accent : .secondary)
-                    Button(engine.t("系统设置", "System Settings")) { engine.requestPermission() }
-                }
-            }
-            Section(engine.t("关于", "About")) {
-                HStack {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 32, height: 32)
-                    Text(engine.appName)
-                    Spacer()
-                    Text(version).foregroundStyle(.secondary)
-                }
-                Link(destination: URL(string: "https://github.com/oyjt/auto-clicker/releases")!) {
-                    HStack(spacing: 4) {
-                        Text(engine.t("在 GitHub 查看版本", "Releases on GitHub"))
-                        Image(systemName: "arrow.up.right").font(.caption)
-                    }
-                }
-            }
-        }.formStyle(.grouped).tint(ClickerTheme.accent).frame(minWidth: 460, minHeight: 440)
-            .onDisappear { stopRecording() }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
-                if capture != nil { error = nil; stopRecording() }
-            }
-    }
-}
-
-private struct ValidatedNumber<Value: Comparable, Format: ParseableFormatStyle>: View where Format.FormatInput == Value, Format.FormatOutput == String {
+// Track the actual windows, including SwiftUI windows recreated after closing.
+struct PermissionWindow: NSViewRepresentable {
     let engine: ClickEngine
-    let title: String
-    @Binding var value: Value
-    let range: ClosedRange<Value>
-    let format: Format
-    @State private var draft: String?
-    @FocusState private var focused: Bool
 
-    private var parsed: Value? {
-        guard let draft else { return value }
-        let separator = Locale.current.decimalSeparator ?? "."
-        let parts = draft.components(separatedBy: separator)
-        guard parts.count == 1 || (Value.self == Double.self && parts.count == 2 && parts[1].count <= 2),
-              parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }),
-              let number = try? format.parseStrategy.parse(draft), range.contains(number) else { return nil }
-        return number
-    }
-
-    @MainActor private func commit() {
-        guard draft != nil else { return }
-        engine.commitField = nil
-        if let number = parsed, value != number { value = number }
-        draft = nil
-    }
-
-    var body: some View {
-        TextField(title, text: Binding(get: { draft ?? format.format(value) }, set: { text in
-            draft = text
-            engine.commitField = { commit() }
-        }))
-            .labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
-            .focused($focused)
-            .foregroundStyle(parsed == nil ? Color.red : Color.primary)
-            .help(format.format(range.lowerBound) + " – " + format.format(range.upperBound))
-            .onSubmit { commit() }
-            .onChange(of: focused) { active in
-                if !active { commit() }
-            }
-            .onDisappear { if draft != nil { engine.commitField = nil } }
-            .onChange(of: value) { _ in
-                if draft != nil { engine.commitField = nil; draft = nil }
-            }
-    }
-}
-
-struct NumberRow: View {
-    let title: String
-    @Binding var value: Double
-    let unit: String
-    let range: ClosedRange<Double>
-    var workspace: ClickEngine? = nil
-    var body: some View {
-        HStack {
-            Text(title); Spacer()
-            if let workspace {
-                ValidatedNumber(engine: workspace, title: title, value: $value, range: range,
-                                format: FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.fractionLength(0...2)))
-                    .frame(width: 95)
-            } else {
-                TextField("", value: $value, format: .number.grouping(.never).precision(.fractionLength(0...2)))
-                    .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 95)
-                    .foregroundStyle(value.isFinite && range.contains(value) ? Color.primary : Color.red)
-                    .accessibilityLabel(title)
-            }
-            Text(unit).foregroundStyle(.secondary).frame(width: 24, alignment: .leading)
+    final class Observer: NSView {
+        weak var engine: ClickEngine?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { engine?.observePermissionWindow(window) }
         }
     }
+
+    func makeNSView(context: Context) -> Observer {
+        let view = Observer()
+        view.engine = engine
+        return view
+    }
+
+    func updateNSView(_ view: Observer, context: Context) {}
 }

@@ -41,9 +41,11 @@ struct Preview {
             engine.trusted = !name.contains("permission"); engine.appearance = appearance; engine.language = language
             engine.followsPointer = name.hasPrefix("pointer")
             engine.plan.points = [ClickPoint(x: 1466, y: 436)]
+            engine.selection = engine.plan.points[0].id
             if name.hasPrefix("workspace-") {
                 var second = ClickPoint(x: 820, y: 360)
                 second.kind = .double
+                second.inheritsDefaults = false
                 second.delay = 100
                 engine.plan.points.append(second)
             }
@@ -97,7 +99,7 @@ struct Preview {
         engine.phase = .ready
         engine.appearance = .light
         let point = engine.plan.points[0]
-        let editor = NSHostingView(rootView: PointEditor(engine: engine, point: point, close: {}))
+        let editor = NSHostingView(rootView: PointEditor(engine: engine, draft: PointDraft(point), close: {}))
         editor.frame = CGRect(x: 0, y: 0, width: 440, height: 440)
         let window = NSWindow(contentRect: editor.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = editor

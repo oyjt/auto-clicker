@@ -33,11 +33,47 @@ enum ToolbarLayout {
 }
 
 @MainActor
-final class OverlayController {
+final class OverlayController: NSObject, NSWindowDelegate {
     unowned let engine: ClickEngine
     private var control: FloatingPanel?
     private var targets: [UUID: FloatingPanel] = [:]
     private var editor: NSWindow?
+    private var draft: PointDraft?
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool { confirmChanges() }
+
+    func finishEditing() -> Bool {
+        guard isEditingPoint else { return true }
+        guard confirmChanges() else { return false }
+        editor?.close()
+        return true
+    }
+
+    var hasPendingChanges: Bool { isEditingPoint && draft?.point != draft?.original }
+
+    func closeEditorIfDeleting(_ id: UUID) {
+        if draft?.point.id == id { editor?.close() }
+    }
+
+    private var confirming = false
+    private func confirmChanges() -> Bool {
+        guard !confirming else { return false }
+        guard let draft, draft.point != draft.original else { return true }
+        NSApp.activate(ignoringOtherApps: true)
+        editor?.makeKeyAndOrderFront(nil)
+        confirming = true
+        defer { confirming = false }
+        let alert = NSAlert()
+        alert.messageText = engine.t("保存此位置的修改？", "Save changes to this target?")
+        alert.addButton(withTitle: engine.t("保存", "Save")).isEnabled = draft.point.isValid
+        alert.addButton(withTitle: engine.t("取消", "Cancel")).keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: engine.t("放弃修改", "Discard Changes"))
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: engine.updatePoint(draft.point); return true
+        case .alertThirdButtonReturn: return true
+        default: return false
+        }
+    }
     var isEditingPoint: Bool { editor?.isVisible == true || editor?.isMiniaturized == true }
     private var feedback: FloatingPanel?
     private var dismissal: Task<Void, Never>?
@@ -126,7 +162,6 @@ final class OverlayController {
         dismissFeedback()
         control?.orderOut(nil)
         targets.values.forEach { $0.orderOut(nil) }
-        editor?.close()
     }
 
     func refresh() {
@@ -134,7 +169,10 @@ final class OverlayController {
         if let control {
             control.setFrameOrigin(availableOrigin(saved: [Double(control.frame.minX), Double(control.frame.minY)]))
         }
-        if engine.running || engine.followsPointer { editor?.close() }
+
+        if isEditingPoint, let index = engine.plan.points.firstIndex(where: { $0.id == draft?.point.id }) {
+            editor?.title = engine.t("点击位置", "Click target") + " \(index + 1)"
+        }
         let ids = Set(engine.plan.points.map(\.id))
         for id in Array(targets.keys) where !ids.contains(id) {
             targets.removeValue(forKey: id)?.close()
@@ -152,7 +190,7 @@ final class OverlayController {
             }
             panel.setFrameOrigin(CGPoint(x: point.x - 32, y: point.y - 32))
             panel.ignoresMouseEvents = engine.running
-            if !engine.followsPointer && engine.enabled && engine.targetsVisible { panel.orderFrontRegardless() }
+            if !point.disabled && !engine.followsPointer && engine.enabled && engine.targetsVisible { panel.orderFrontRegardless() }
             else { panel.orderOut(nil) }
         }
         control?.appearance = NSApp.appearance
@@ -172,13 +210,20 @@ final class OverlayController {
 
     func edit(_ id: UUID) {
         guard !engine.running, let point = engine.plan.points.first(where: { $0.id == id }) else { return }
+        if isEditingPoint && draft?.point.id == id {
+            editor?.makeKeyAndOrderFront(nil)
+            return
+        }
+        guard finishEditing() else { return }
         engine.selection = id
-        editor?.close()
+        let draft = PointDraft(point)
+        self.draft = draft
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 440, height: 440), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = engine.t("点击位置", "Click target") + " \((engine.plan.points.firstIndex(where: { $0.id == id }) ?? 0) + 1)"
         window.isReleasedWhenClosed = false
         window.level = .floating
-        window.contentView = NSHostingView(rootView: PointEditor(engine: engine, point: point, close: { [weak window] in window?.close() }))
+        window.delegate = self
+        window.contentView = NSHostingView(rootView: PointEditor(engine: engine, draft: draft, close: { [weak window] in window?.close() }))
         window.center()
         editor = window
         NSApp.activate(ignoringOtherApps: true)
@@ -227,7 +272,7 @@ struct FloatingControls: View {
                     .accessibilityHidden(true)
                 }
                 .frame(width: 24, height: 32).help(engine.t("拖动操作栏，运行时会自动暂停", "Drag toolbar; pauses clicking while you move it"))
-            control(engine.runSymbol, engine.runActionTitle, primary: true) { engine.toggleRunning(fromButton: true) }
+            control(engine.runSymbol, engine.runActionTitle, primary: true) { engine.toggleRunning(fromButton: true) }.disabled(!engine.hasTargets)
             separator
             HStack(spacing: 2) {
                 if engine.running || engine.paused {
@@ -379,7 +424,8 @@ final class TargetView: NSView {
     override func mouseExited(with event: NSEvent) { engine.highlight(id, active: false) }
     override func draw(_ dirtyRect: NSRect) {
         let highlighted = engine.highlightedPoint == id
-        let color = engine.running || highlighted ? ClickerTheme.nsAccent : NSColor.labelColor
+        let selected = !engine.running && engine.selection == id
+        let color = engine.running || highlighted || selected ? ClickerTheme.nsAccent : NSColor.labelColor
         if highlighted {
             color.withAlphaComponent(0.25).setStroke()
             let halo = NSBezierPath(ovalIn: bounds.insetBy(dx: 7, dy: 7))
@@ -393,7 +439,7 @@ final class TargetView: NSView {
             ClickerTheme.nsAccent.withAlphaComponent(0.10).setFill()
             circle.fill()
         }
-        color.setStroke(); circle.lineWidth = 1.7; circle.stroke()
+        color.setStroke(); circle.lineWidth = selected ? 3 : 1.7; circle.stroke()
         let lines = NSBezierPath()
         for (start, end) in [(CGPoint(x: 32, y: 3), CGPoint(x: 32, y: 16)), (CGPoint(x: 32, y: 48), CGPoint(x: 32, y: 61)), (CGPoint(x: 3, y: 32), CGPoint(x: 16, y: 32)), (CGPoint(x: 48, y: 32), CGPoint(x: 61, y: 32))] {
             lines.move(to: start); lines.line(to: end)

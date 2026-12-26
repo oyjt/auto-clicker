@@ -7,7 +7,8 @@ public struct ClickProgress: Equatable {
 
     @discardableResult
     public mutating func advance(in plan: ClickPlan) -> Bool {
-        precondition(plan.isValid && plan.points.indices.contains(pointIndex))
+        // The engine validates the immutable snapshot before starting.
+        precondition(plan.points.indices.contains(pointIndex))
         repetitionIndex += 1
         if repetitionIndex >= plan.points[pointIndex].repetitions {
             repetitionIndex = 0

@@ -10,6 +10,7 @@ final class ClickEngineTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let engine = ClickEngine(defaults: defaults)
         var edited = engine.plan.points[0]
+        edited.inheritsDefaults = false
         edited.hold = 25
         engine.movePoint(edited.id, to: CGPoint(x: 230, y: 450))
         engine.updatePoint(edited)
@@ -18,6 +19,7 @@ final class ClickEngineTests: XCTestCase {
         XCTAssertEqual(engine.plan.points[0].hold, 25)
         let restored = ClickEngine(defaults: defaults)
         XCTAssertEqual(restored.plan, engine.plan)
+        XCTAssertEqual(restored.executionPlan.points.first?.hold, 25)
     }
 
     @MainActor
@@ -139,8 +141,11 @@ extension ClickEngineTests {
         XCTAssertEqual(engine.plan.points[0].hold, 10)
         engine.commitField = { [weak engine] in engine?.plan.defaultDelay = 800 }
         engine.applyDefaults()
-        XCTAssertEqual(engine.plan.points[0].hold, 100)
-        XCTAssertEqual(engine.plan.points[0].delay, 800)
+        XCTAssertEqual(engine.executionPlan.points[0].hold, 100)
+        XCTAssertEqual(engine.executionPlan.points[0].delay, 800)
+        engine.plan.points[0].inheritsDefaults = false
+        XCTAssertEqual(engine.executionPlan.points[0].hold, 10)
+        XCTAssertEqual(engine.executionPlan.points[0].delay, 50)
     }
 
     func testShortcutRecording() {
@@ -162,5 +167,60 @@ extension ClickEngineTests {
         engine.stop()
         XCTAssertEqual(engine.elapsed, 0)
         XCTAssertEqual(engine.completedClicks, 0)
+    }
+}
+
+extension ClickEngineTests {
+    @MainActor
+    func testCustomAndLinkedTargetsKeepTheirSettingsAcrossEdits() throws {
+        let suite = "ClickerTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        var custom = engine.plan.points[0]
+        XCTAssertTrue(custom.inheritsDefaults)
+        XCTAssertFalse(custom.disabled)
+        custom.inheritsDefaults = false
+        engine.updatePoint(custom)
+        let first = custom.id
+        engine.addPoint(at: CGPoint(x: 220, y: 250))
+        let second = engine.plan.points[1].id
+        engine.plan.defaultDelay = 700
+        XCTAssertEqual(engine.executionPlan.points.map(\.delay), [50, 700])
+        engine.reorder(second, before: first)
+        engine.togglePoint(first)
+        XCTAssertEqual(engine.executionPlan.points.map(\.id), [second])
+        engine.deletePoint(second)
+        XCTAssertFalse(engine.hasTargets)
+        engine.undoDelete(on: [CGRect(x: 0, y: 0, width: 1440, height: 900)])
+        XCTAssertEqual(engine.selection, second)
+        XCTAssertEqual(engine.plan.points.map(\.id), [second, first])
+        let restored = ClickEngine(defaults: defaults, monitorPermissions: false)
+        XCTAssertEqual(restored.executionPlan.points.map(\.delay), [700])
+        restored.togglePoint(second)
+        restored.followsPointer = true
+        XCTAssertTrue(restored.hasTargets)
+        XCTAssertEqual(restored.executionPlan.points.count, 1)
+    }
+
+    @MainActor
+    func testUndoRetainsHistoryWhenBlockedAndMovesConflictingTarget() throws {
+        let suite = "ClickerTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        let location = CGPoint(x: 200, y: 200)
+        engine.plan.points = [ClickPoint(x: 400, y: 400)]
+        engine.addPoint(at: location)
+        let id = try XCTUnwrap(engine.selection)
+        engine.deletePoint(id)
+        engine.addPoint(at: location)
+        engine.undoDelete(on: [])
+        XCTAssertTrue(engine.canUndoDelete)
+        XCTAssertEqual(engine.plan.points.count, 2)
+        engine.undoDelete(on: [CGRect(x: 0, y: 0, width: 800, height: 600)])
+        let restored = try XCTUnwrap(engine.plan.points.first { $0.id == id })
+        XCTAssertNotEqual(CGPoint(x: restored.x, y: restored.y), location)
+        XCTAssertFalse(engine.canUndoDelete)
     }
 }

@@ -94,6 +94,8 @@ Use the frontmatter's local radii for custom navigation, toolbar hover surfaces,
 
 ## Components
 
+Selected targets use a persistent 15% green row tint and a stronger desktop ring. Hover uses 8%. Drag the leading grip to reorder. The top and bottom halves accept drops before and after the row respectively. Disabled targets retain their number and show an Off label. Hide their desktop marker until re-enabled.
+
 - **Workspace:** show mode above a single run card. Replace the card with Accessibility steps when needed. Display progress, active time, pause and reset together. The gear opens Settings and pauses active execution.
 - **Multi-target list:** preserve the current visible target list, Add target and row edit/remove actions. Do not collapse or remove multi-target entry. Double-click a row to edit. Pencil and trash use 28 pt hit areas, 6 pt spacing and 120 ms green/red hover feedback unless Reduce Motion is enabled. Rows retain click summaries and coordinates; modifications disable while running, with at least one and at most 50 targets.
 - **Native forms:** right-aligned numeric fields with units, system pickers and grouped sections. Appearance uses a segmented picker; language uses a native picker. Focus, disabled and keyboard behavior comes from SwiftUI/AppKit.
