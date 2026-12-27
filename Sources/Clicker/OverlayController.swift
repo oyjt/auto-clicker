@@ -282,7 +282,6 @@ struct FloatingControls: View {
     @ObservedObject var engine: ClickEngine
     let controller: OverlayController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered: String?
 
     var body: some View {
         HStack(spacing: 2) {
@@ -371,12 +370,9 @@ struct FloatingControls: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: primary ? 19 : 14, weight: .medium))
                 .frame(width: primary ? 36 : 32, height: 32)
-                .foregroundStyle(primary ? ClickerTheme.accent : (symbol == "xmark" && hovered == symbol ? Color.red : Color.primary.opacity(0.8)))
-                .background(hovered == symbol ? (symbol == "xmark" ? Color.red.opacity(0.15) : Color.primary.opacity(0.06)) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(title).accessibilityLabel(title)
-        .onHover { hovered = $0 ? symbol : nil }
+        .buttonStyle(HoverButtonStyle(iconColor: primary ? ClickerTheme.accent : .primary.opacity(0.8), close: symbol == "xmark")).help(title).accessibilityLabel(title)
     }
 }
 
@@ -414,7 +410,7 @@ private struct WindowDragHandle: NSViewRepresentable {
         override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
         override func cursorUpdate(with event: NSEvent) { (dragging ? NSCursor.closedHand : NSCursor.openHand).set() }
         override func mouseEntered(with event: NSEvent) { cursorUpdate(with: event) }
-        override func mouseExited(with event: NSEvent) { if !dragging { NSCursor.arrow.set() } }
+        override func mouseExited(with event: NSEvent) { if !dragging && NSCursor.current === NSCursor.openHand { NSCursor.arrow.set() } }
         override func mouseDown(with event: NSEvent) {
             guard let window else { return }
             onDragBegan?()

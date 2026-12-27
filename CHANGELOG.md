@@ -6,6 +6,28 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### 改进
+
+- 缩小位置列表上下间距，为默认点击参数栏留出更多空间。
+- 折叠栏的悬停背景两侧增加留白，更多按钮改用相同的中性灰高亮。
+- 统一位置列表中编辑、删除和更多按钮的尺寸、间距与悬停效果。
+- 悬停在可用按钮、开关和复选框上时显示手型指针。统一按钮的中性灰悬停底色，改善滚动列表和输入框之间的光标切换。
+- 为清除、框选、取消和保存范围补充悬停与按下反馈。下拉菜单、撤销删除和重试注册也会在悬停时高亮。
+- 应用图标采用深浅双色绿色圆环和斜向指针，菜单栏图标同步更新为单色版本。
+- 移除设置窗口底栏，更改仍会自动保存。仅在有自定义位置时显示「应用到所有位置…」。
+- 悬停在 GitHub 链接和图标按钮上时显示手型指针，链接文字显示下划线。工具栏按钮、折叠区域、位置列表、数字输入框和授权指引新增鼠标交互反馈。
+
+### Changes
+
+- Tighten spacing around the target list to make room for the default click settings row.
+- Add horizontal padding to disclosure highlights and use the same neutral highlight for More.
+- Match the size, spacing and hover feedback of Edit, Delete and More in the target list.
+- Show a pointing hand on enabled custom buttons, switches and checkboxes, unify neutral button highlights and improve cursor transitions in scrolling lists and text fields.
+- Added hover and press feedback to clear, select, cancel and save area controls. Menus, Undo Delete and Retry Registration now highlight on hover.
+- Updated the app icon with two-tone green rings and a diagonal pointer, with a matching monochrome menu bar icon.
+- Removed the settings footer. Changes still save automatically. “Apply to all…” appears only when a target uses custom settings.
+- Hovering over the GitHub link or an icon button shows a pointing hand. The link also gains an underline. Toolbar buttons, expandable rows, targets, numeric fields and the permission guide give clearer pointer feedback.
+
 ## [1.8.0] - 2026-12-27
 
 ### 改进

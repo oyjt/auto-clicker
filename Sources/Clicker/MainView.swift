@@ -33,7 +33,7 @@ struct MainView: View {
                     runCard(proxy)
                 }
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: engine.followsPointer ? 16 : 8) {
                         if engine.needsRecovery {
                             VStack(alignment: .leading, spacing: 8) {
                                 Label(engine.t("无法读取点击配置", "Cannot read click settings"), systemImage: "exclamationmark.triangle")
@@ -65,14 +65,14 @@ struct MainView: View {
                                         Text(engine.plan.defaultDelay.formatted() + " ms · " + cycles)
                                             .font(.system(size: 12)).foregroundStyle(ClickerTheme.muted)
                                     }
-                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                    Image(systemName: "chevron.down").rotationEffect(.degrees(expanded ? 180 : 0))
                                         .foregroundStyle(ClickerTheme.muted).frame(width: 14)
-                                }.frame(minHeight: 32).contentShape(Rectangle())
-                            }.buttonStyle(.plain)
+                                }.frame(minHeight: 36).contentShape(Rectangle())
+                            }.buttonStyle(HoverButtonStyle.disclosure)
                                 .accessibilityValue(expanded ? engine.t("已展开", "Expanded") : engine.t("已折叠", "Collapsed"))
                             if expanded { timing }
                         }.id("timing")
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: expanded)
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: expanded)
                     }.padding(.bottom, 20).padding(.horizontal, 20)
                 }
                 .padding(.horizontal, -20)
@@ -149,20 +149,22 @@ struct MainView: View {
                         if enabled && engine.pointerArea == nil { engine.pointerOverlay.select(for: engine) }
                         else { engine.areaEnabled = enabled }
                     }
-                ))
+                )).actionCursor()
                 Spacer()
                 if let area = engine.pointerArea {
                     Text("\(Int(area.rect.width)) × \(Int(area.rect.height))")
                         .foregroundStyle(ClickerTheme.muted)
                     Button(engine.t("清除", "Clear")) { engine.pointerArea = nil }
+                        .buttonStyle(ClickButtonStyle(.ghost, height: 28, inset: 6))
                 }
                 Button(engine.pointerArea == nil ? engine.t("框选范围…", "Select area…") : engine.t("重新框选…", "Reselect…")) {
                     engine.pointerOverlay.select(for: engine)
-                }
+                }.buttonStyle(ClickButtonStyle(.outline, height: 28, inset: 8))
             }
             HStack(spacing: 20) {
-                Toggle(engine.t("点击动画", "Click animation"), isOn: $engine.showPulse)
+                Toggle(engine.t("点击动画", "Click animation"), isOn: $engine.showPulse).actionCursor()
                 Toggle(engine.t("显示范围", "Show outline"), isOn: $engine.showOutline)
+                    .actionCursor()
                     .disabled(!engine.areaEnabled)
             }
         }.disabled(engine.running)
@@ -178,16 +180,16 @@ struct MainView: View {
         VStack(alignment: .leading, spacing: 0) {
             Divider()
             Button {
-                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { help.toggle() }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { help.toggle() }
             } label: {
                 HStack {
                     Text(engine.t("已开启仍无法点击？", "Already enabled but still unable to click?"))
                         .fontWeight(.medium)
                     Spacer()
-                    Image(systemName: help ? "chevron.up" : "chevron.down")
+                    Image(systemName: "chevron.down").rotationEffect(.degrees(help ? 180 : 0))
                         .foregroundStyle(ClickerTheme.muted).frame(width: 14)
                 }.frame(maxWidth: .infinity, minHeight: 36).contentShape(Rectangle())
-            }.buttonStyle(.plain)
+            }.buttonStyle(HoverButtonStyle.disclosure)
                 .accessibilityValue(help ? engine.t("已展开", "Expanded") : engine.t("已折叠", "Collapsed"))
             if help {
                 InstallationHelp(engine: engine, troubleshooting: true, app: installationURL)
@@ -417,7 +419,7 @@ struct MainView: View {
                     }
                 }
             }
-            if !engine.followsPointer {
+            if !engine.followsPointer && engine.plan.points.contains(where: { !$0.inheritsDefaults }) {
                 HStack {
                     Text(engine.t("自定义位置保持独立", "Custom targets stay independent"))
                         .font(.system(size: 12)).foregroundStyle(ClickerTheme.muted)

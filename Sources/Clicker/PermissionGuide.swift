@@ -15,6 +15,7 @@ private struct PermissionGuide: View {
     @ObservedObject var engine: ClickEngine
     let app: URL
     let dismiss: () -> Void
+    @State private var hovered = false
     @State private var dragging = false
 
     var body: some View {
@@ -29,7 +30,7 @@ private struct PermissionGuide: View {
                 Button(action: dismiss) {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                         .frame(width: 22, height: 22).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel(engine.t("关闭指引", "Close guide"))
+                }.buttonStyle(HoverButtonStyle(radius: 11)).accessibilityLabel(engine.t("关闭指引", "Close guide"))
             }
             HStack(spacing: 10) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 36, height: 36)
@@ -38,8 +39,9 @@ private struct PermissionGuide: View {
             }
             .padding(.horizontal, 6).padding(.vertical, 6)
             .opacity(dragging ? 0 : 1)
-            .background(ClickerTheme.subtle, in: ClickerTheme.control)
+            .background(hovered && !dragging ? ClickerTheme.green.opacity(0.09) : ClickerTheme.subtle, in: ClickerTheme.control)
             .overlay(AppDragSource(app: app, dragging: $dragging))
+            .onHover { hovered = $0 }
             .accessibilityElement(children: .combine)
             .help(app.path)
         }

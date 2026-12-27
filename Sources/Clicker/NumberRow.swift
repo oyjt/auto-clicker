@@ -70,7 +70,7 @@ struct ValidatedNumber<Value: Comparable & LosslessStringConvertible, Format: Fo
             if invalid {
                 Text(limits).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 Button(engine.t("还原", "Restore")) { engine.invalidInputs[field] = nil }
-                    .buttonStyle(.link).accessibilityLabel(engine.t("还原", "Restore ") + title)
+                    .buttonStyle(.link).actionCursor().accessibilityLabel(engine.t("还原", "Restore ") + title)
             }
         }
     }

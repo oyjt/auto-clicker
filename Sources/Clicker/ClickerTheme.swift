@@ -18,6 +18,7 @@ enum ClickerTheme {
         })
     }
 
+    static let neutralHoverOpacity = 0.06
     static let canvas = neutral(0xFFFFFF, 0x1C1C1E)
     static let surface = neutral(0xFFFFFF, 0x29292D)
     static let subtle = neutral(0xF3F3F5, 0x353539)
@@ -72,8 +73,9 @@ struct ClickButtonStyle: ButtonStyle {
             .background(primary ? (configuration.isPressed ? ClickerTheme.pressed : hovered && enabled ? ClickerTheme.hover : ClickerTheme.action) : ghost ? Color.clear : ClickerTheme.surface, in: shape)
             .overlay(shape.strokeBorder(variant == .outline ? ClickerTheme.strongBorder :
                                         variant == .segment ? ClickerTheme.border : .clear))
-            .overlay(shape.fill(Color.primary.opacity(primary ? 0 : configuration.isPressed ? 0.12 : hovered && enabled ? 0.055 : 0)))
+            .overlay(shape.fill(Color.primary.opacity(primary ? 0 : configuration.isPressed ? 0.12 : hovered && enabled ? ClickerTheme.neutralHoverOpacity : 0)))
             .contentShape(shape)
+            .actionCursor()
             .opacity(enabled ? 1 : 0.45)
             .onHover { hovered = $0 }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovered)
@@ -82,7 +84,18 @@ struct ClickButtonStyle: ButtonStyle {
 
 extension View {
     func numberField(invalid: Bool = false, focused: Bool = false) -> some View {
-        textFieldStyle(.plain).multilineTextAlignment(.trailing).monospacedDigit()
+        modifier(NumberFieldStyle(invalid: invalid, focused: focused))
+    }
+}
+
+private struct NumberFieldStyle: ViewModifier {
+    let invalid: Bool
+    let focused: Bool
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content.textFieldStyle(.plain).multilineTextAlignment(.trailing).monospacedDigit()
             .padding(.horizontal, 12).frame(width: 100, height: 32)
             .background(ClickerTheme.canvas, in: ClickerTheme.control)
             .overlay {
@@ -91,12 +104,28 @@ extension View {
                         .allowsHitTesting(false)
                 }
             }
-            .overlay(ClickerTheme.control.strokeBorder(invalid ? Color.red : focused ? ClickerTheme.green : ClickerTheme.strongBorder)
+            .overlay(ClickerTheme.control.strokeBorder(invalid ? Color.red : focused ? ClickerTheme.green : hovered && enabled ? Color.secondary : ClickerTheme.strongBorder)
                 .allowsHitTesting(false))
+            .onHover { hovered = $0 }
     }
+}
 
+extension View {
     func formCard() -> some View {
         padding(.horizontal, 16).padding(.vertical, 8).clickPanel()
+    }
+}
+
+struct MenuFeedback: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(ClickerTheme.control.fill(Color.primary.opacity(enabled && hovered ? ClickerTheme.neutralHoverOpacity : 0))
+                .allowsHitTesting(false))
+            .actionCursor()
+            .onHover { hovered = $0 }
     }
 }
 
@@ -122,6 +151,7 @@ struct ChoiceMenu<Value: Hashable>: View {
                 .overlay {
                     ChoicePopup(title: title, selection: $selection, choices: choices)
                 }
+                .modifier(MenuFeedback())
         }
     }
 }
@@ -174,7 +204,7 @@ struct SwitchRow: View {
         HStack {
             Text(title)
             Spacer()
-            Toggle(title, isOn: $value).labelsHidden().toggleStyle(.switch)
+            Toggle(title, isOn: $value).labelsHidden().toggleStyle(.switch).actionCursor()
         }
     }
 }
@@ -189,5 +219,109 @@ struct DragGrip: View {
                 }
             }
         }
+    }
+}
+
+// SwiftUI may expose a visibleRect larger than this overlay. Track only the control.
+struct CursorRegion: NSViewRepresentable {
+    let cursor: NSCursor
+    final class Region: NSView {
+        private var tracking: NSTrackingArea?
+        private static weak var current: Region?
+        var cursor: NSCursor? {
+            didSet {
+                if Self.current === self {
+                    if NSCursor.current === oldValue, let cursor { cursor.set() }
+                    else { restoreCursor(oldValue) }
+                }
+                window?.invalidateCursorRects(for: self)
+                updateTrackingAreas()
+            }
+        }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        private var cursorRect: NSRect { bounds.intersection(visibleRect) }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let tracking { removeTrackingArea(tracking) }
+            tracking = nil
+            let rect = cursorRect
+            guard cursor != nil, !rect.isEmpty else {
+                restoreCursor(cursor)
+                return
+            }
+            let area = NSTrackingArea(rect: rect, options: [.activeAlways, .cursorUpdate, .mouseEnteredAndExited, .mouseMoved], owner: self)
+            addTrackingArea(area)
+            tracking = area
+        }
+
+        override func resetCursorRects() {
+            let rect = cursorRect
+            if let cursor, !rect.isEmpty { addCursorRect(rect, cursor: cursor) }
+        }
+
+        override func cursorUpdate(with event: NSEvent) {
+            guard let cursor else { return }
+            Self.current = self
+            cursor.set()
+        }
+        override func mouseEntered(with event: NSEvent) { cursorUpdate(with: event) }
+        override func mouseMoved(with event: NSEvent) { cursorUpdate(with: event) }
+        override func mouseExited(with event: NSEvent) { restoreCursor(cursor) }
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow == nil { restoreCursor(cursor) }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        private func restoreCursor(_ previous: NSCursor?) {
+            guard Self.current === self else { return }
+            Self.current = nil
+            if NSCursor.current === previous { NSCursor.arrow.set() }
+        }
+    }
+    func makeNSView(context: Context) -> Region { Region() }
+    func updateNSView(_ view: Region, context: Context) {
+        let next = context.environment.isEnabled ? cursor : nil
+        guard view.cursor !== next else { return }
+        view.cursor = next
+    }
+}
+
+extension View {
+    @ViewBuilder func actionCursor(_ cursor: NSCursor? = .pointingHand) -> some View {
+        if let cursor {
+            overlay { CursorRegion(cursor: cursor).allowsHitTesting(false).accessibilityHidden(true) }
+        } else {
+            self
+        }
+    }
+}
+
+struct HoverButtonStyle: ButtonStyle {
+    var iconColor: Color = .primary
+    var close = false
+    var radius: CGFloat = 7
+    var horizontalInset: CGFloat = 0
+    static var disclosure: Self { Self(radius: 8, horizontalInset: 10) }
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let active = enabled && (hovered || configuration.isPressed)
+        let tint = close ? Color.red : Color.primary
+        let opacity = close ? 0.15 : ClickerTheme.neutralHoverOpacity
+        return configuration.label
+            .padding(.horizontal, horizontalInset)
+            .contentShape(Rectangle())
+            .foregroundStyle(close && active ? Color.red : iconColor)
+            .background(tint.opacity(active ? (configuration.isPressed ? opacity * 2 : opacity) : 0),
+                        in: RoundedRectangle(cornerRadius: radius))
+            .opacity(enabled ? 1 : 0.45)
+            .actionCursor()
+            .onHover { hovered = $0 }
+            .padding(.horizontal, -horizontalInset)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
     }
 }

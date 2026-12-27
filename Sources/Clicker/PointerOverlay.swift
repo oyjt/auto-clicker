@@ -194,6 +194,40 @@ struct AreaDrag {
     }
 }
 
+// The selection panel uses AppKit controls above a crosshair cursor.
+final class AreaActionButton: NSButton {
+    private var hovered = false { didSet { needsDisplay = true } }
+    private var tracking: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: bounds, options: [.activeAlways, .mouseEnteredAndExited, .cursorUpdate], owner: self)
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        if isEnabled { NSCursor.pointingHand.set() }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        hovered = true
+        cursorUpdate(with: event)
+    }
+
+    override func mouseExited(with event: NSEvent) { hovered = false }
+    override func viewDidHide() { super.viewDidHide(); hovered = false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        if isEnabled, hovered || isHighlighted, let tint = contentTintColor {
+            tint.withAlphaComponent(isHighlighted ? 0.34 : 0.18).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 7, yRadius: 7).fill()
+        }
+        super.draw(dirtyRect)
+    }
+}
+
 final class AreaView: NSView {
     var began: (() -> Void)?
     var done: ((CGRect?) -> Void)?
@@ -229,7 +263,7 @@ final class AreaView: NSView {
         actions.addSubview(sizeLabel)
         func button(_ symbol: String, _ title: String, _ x: CGFloat, _ action: Selector, _ color: NSColor) {
             let image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)!
-            let button = NSButton(image: image, target: self, action: action)
+            let button = AreaActionButton(image: image, target: self, action: action)
             button.isBordered = false
             button.symbolConfiguration = .init(pointSize: 15, weight: .semibold)
             button.contentTintColor = color

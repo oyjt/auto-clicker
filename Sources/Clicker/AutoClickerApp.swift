@@ -104,35 +104,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.setEscapeEnabled = { [weak self] running in self?.updateEscapeHotkey(running) }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let icon = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
-            let transform = NSAffineTransform()
-            transform.scale(by: 18 / 660)
-            transform.translateX(by: -170, yBy: -190)
-            transform.concat()
-            let green = NSColor.black
-            for radius: CGFloat in [253, 142] {
-                let ring = NSBezierPath()
-                ring.appendArc(withCenter: CGPoint(x: 500, y: 545), radius: radius, startAngle: -4, endAngle: 244, clockwise: false)
-                green.setStroke()
-                ring.lineWidth = 60
-                ring.lineCapStyle = .round
-                ring.stroke()
+            // A1 in template black, with heavier click rays for the 18-point menu bar.
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.translateBy(x: 9, y: 9)
+            context.scaleBy(x: 18 / 660, y: 18 / 660)
+            context.setStrokeColor(NSColor.black.cgColor)
+            context.setFillColor(NSColor.black.cgColor)
+            context.setLineCap(.round)
+            let degree = CGFloat.pi / 180
+            for (radius, width, start, end): (CGFloat, CGFloat, CGFloat, CGFloat) in [
+                (266, 54, 64, 273), (125, 40, 5, 265)
+            ] {
+                context.setLineWidth(width)
+                context.addArc(center: .zero, radius: radius, startAngle: start * degree,
+                               endAngle: end * degree, clockwise: false)
+                context.strokePath()
             }
-
-            let cursor = NSBezierPath()
-            cursor.move(to: CGPoint(x: 493, y: 553))
-            cursor.line(to: CGPoint(x: 501, y: 317))
-            cursor.line(to: CGPoint(x: 560, y: 376))
-            cursor.line(to: CGPoint(x: 618, y: 248))
-            cursor.line(to: CGPoint(x: 683, y: 278))
-            cursor.line(to: CGPoint(x: 625, y: 405))
-            cursor.line(to: CGPoint(x: 716, y: 410))
-            cursor.close()
-            green.setFill()
-            cursor.fill()
-            cursor.lineWidth = 14
-            cursor.lineJoinStyle = .round
-            green.setStroke()
-            cursor.stroke()
+            context.setLineWidth(36)
+            for angle: CGFloat in [0, 24, 48] {
+                let x = cos(angle * degree), y = sin(angle * degree)
+                context.move(to: CGPoint(x: 176*x + 48, y: 176*y + 18))
+                context.addLine(to: CGPoint(x: 243*x + 48, y: 243*y + 18))
+                context.strokePath()
+            }
+            context.rotate(by: -45 * degree)
+            context.setLineJoin(.round)
+            context.setLineWidth(12)
+            context.move(to: .zero)
+            for (x, y): (CGFloat, CGFloat) in [(218, 109), (179, 26), (288, 26),
+                                                (288, -26), (179, -26), (218, -109)] {
+                context.addLine(to: CGPoint(x: x, y: y))
+            }
+            context.closePath()
+            context.drawPath(using: .fillStroke)
             return true
         }
         icon.isTemplate = true

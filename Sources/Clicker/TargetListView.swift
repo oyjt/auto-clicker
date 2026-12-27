@@ -17,12 +17,13 @@ struct TargetListView: View {
     @State private var dropTarget: Int?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(engine.t("点击位置", "Targets")).font(.system(size: 14, weight: .semibold))
                 Text(String(engine.plan.points.count)).foregroundStyle(ClickerTheme.muted).monospacedDigit()
                 if engine.canUndoDelete {
-                    Button { engine.undoDelete() } label: { Image(systemName: "arrow.uturn.backward") }
+                    Button { engine.undoDelete() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 28, height: 28).contentShape(Rectangle()) }
+                        .buttonStyle(HoverButtonStyle())
                         .help(engine.t("撤销删除位置 (⌘Z)", "Undo delete (⌘Z)"))
                         .accessibilityLabel(engine.t("撤销删除位置", "Undo delete"))
                 }
@@ -120,6 +121,7 @@ struct TargetListView: View {
                     .frame(width: 18, height: 32).contentShape(Rectangle())
                     .accessibilityLabel(engine.t("拖动排序", "Drag to reorder"))
                     .help(engine.t("拖动排序", "Drag to reorder"))
+                    .actionCursor(engine.running ? nil : .openHand)
                     .draggable(TargetDrag(id: point.id)).allowsHitTesting(!engine.running).opacity(engine.running ? 0.45 : 1)
             }
             HStack(spacing: 10) {
@@ -160,40 +162,11 @@ struct TargetListView: View {
             }
             .contentShape(Rectangle())
             .opacity(point.disabled ? 0.6 : 1)
+            .help(engine.running ? "" : engine.t("双击编辑位置", "Double-click to edit target"))
             .onTapGesture(count: 2) { engine.overlays?.edit(point.id) }
             .onTapGesture { if !engine.running { engine.selection = point.id } }
             .accessibilityAddTraits(selected ? .isSelected : [])
-            if point.disabled {
-                Button(engine.t("启用", "Enable")) { engine.togglePoint(point.id) }
-                    .buttonStyle(ClickButtonStyle(.outline, height: 28)).disabled(engine.running)
-            } else {
-                HStack(spacing: 6) {
-                    let edit = engine.t("编辑参数", "Edit target")
-                    let remove = engine.t("删除位置", "Remove target")
-                    Button { engine.overlays?.edit(point.id) } label: { Image(systemName: "pencil") }
-                        .buttonStyle(TargetActionStyle(color: ClickerTheme.accent))
-                        .help(edit).accessibilityLabel(edit + " \(number)")
-                    Button { engine.deletePoint(point.id) } label: { Image(systemName: "trash") }
-                        .buttonStyle(TargetActionStyle(color: .red))
-                        .help(engine.plan.points.count == 1 ? engine.t("至少保留一个位置", "Keep at least one target") : remove).accessibilityLabel(remove + " \(number)")
-                        .disabled(engine.plan.points.count == 1)
-                }.disabled(engine.running)
-            }
-            Menu { actions(point, number: number) } label: {
-                Image(systemName: "ellipsis.circle").frame(width: 28, height: 32)
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(.secondary)
-            .disabled(engine.running)
-            .help(engine.t("更多操作", "More actions"))
-            .accessibilityLabel(engine.t("位置 \(number) 的更多操作", "More actions for target \(number)"))
-            .accessibilityActions {
-                if !engine.running && number > 1 {
-                    Button(engine.t("上移", "Move up")) { engine.moveTarget(point.id, up: true) }
-                }
-                if !engine.running && number < engine.plan.points.count {
-                    Button(engine.t("下移", "Move down")) { engine.moveTarget(point.id, up: false) }
-                }
-            }
+            targetActions(point, number: number)
         }.padding(.horizontal, 12).padding(.vertical, 12).frame(minHeight: 64)
         .background(ClickerTheme.green.opacity(selected ? 0.07 : engine.highlightedPoint == point.id ? 0.05 : 0), in: ClickerTheme.panel)
         .clickPanel(selected: selected, highlighted: engine.highlightedPoint == point.id, warning: warning)
@@ -212,13 +185,47 @@ struct TargetListView: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: engine.highlightedPoint == point.id)
     }
 
+    func targetActions(_ point: ClickPoint, number: Int, hovered: Bool = false) -> some View {
+        HStack(spacing: 6) {
+            if point.disabled {
+                Button(engine.t("启用", "Enable")) { engine.togglePoint(point.id) }
+                    .buttonStyle(ClickButtonStyle(.outline, height: 28))
+            } else {
+                let edit = engine.t("编辑参数", "Edit target")
+                let remove = engine.t("删除位置", "Remove target")
+                Button { engine.overlays?.edit(point.id) } label: { Image(systemName: "pencil") }
+                    .buttonStyle(TargetActionStyle(color: ClickerTheme.accent, hovered: hovered))
+                    .help(edit).accessibilityLabel(edit + " \(number)")
+                Button { engine.deletePoint(point.id) } label: { Image(systemName: "trash") }
+                    .buttonStyle(TargetActionStyle(color: .red, hovered: hovered))
+                    .help(engine.plan.points.count == 1 ? engine.t("至少保留一个位置", "Keep at least one target") : remove).accessibilityLabel(remove + " \(number)")
+                    .disabled(engine.plan.points.count == 1)
+            }
+            Menu { actions(point, number: number) } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+            .menuStyle(.button).menuIndicator(.hidden)
+            .buttonStyle(TargetActionStyle(color: .primary, hoverOpacity: ClickerTheme.neutralHoverOpacity, hovered: hovered))
+            .help(engine.t("更多操作", "More actions"))
+            .accessibilityLabel(engine.t("位置 \(number) 的更多操作", "More actions for target \(number)"))
+            .accessibilityActions {
+                if !engine.running && number > 1 {
+                    Button(engine.t("上移", "Move up")) { engine.moveTarget(point.id, up: true) }
+                }
+                if !engine.running && number < engine.plan.points.count {
+                    Button(engine.t("下移", "Move down")) { engine.moveTarget(point.id, up: false) }
+                }
+            }
+        }.disabled(engine.running)
+    }
 }
 
 private struct TargetActionStyle: ButtonStyle {
     let color: Color
+    var hoverOpacity = 0.11
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovered = false
+    @State var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
         let active = enabled && (hovered || configuration.isPressed)
@@ -226,8 +233,9 @@ private struct TargetActionStyle: ButtonStyle {
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(enabled ? (active ? color : Color.secondary) : Color(nsColor: .disabledControlTextColor))
             .frame(width: 28, height: 28)
-            .background(color.opacity(active ? (configuration.isPressed ? 0.22 : 0.11) : 0), in: RoundedRectangle(cornerRadius: 6))
+            .background(color.opacity(active ? (configuration.isPressed ? hoverOpacity * 2 : hoverOpacity) : 0), in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
+            .actionCursor()
             .onHover { hovered = $0 }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: active)
     }
