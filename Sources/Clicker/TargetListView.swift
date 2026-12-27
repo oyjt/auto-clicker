@@ -27,6 +27,8 @@ struct TargetListView: View {
                         .accessibilityLabel(engine.t("撤销删除位置", "Undo delete"))
                 }
                 Spacer()
+                Text(engine.captureKeyAvailable ? engine.captureKey.value + engine.t(" 在指针处添加", " at pointer") : engine.t("取点快捷键不可用", "Capture shortcut unavailable"))
+                    .font(.caption).foregroundStyle(ClickerTheme.muted).lineLimit(1)
                 Button { engine.addPoint() } label: { Label(engine.t("添加位置", "Add target"), systemImage: "plus") }
                     .buttonStyle(ClickButtonStyle(.outline))
                     .disabled(!engine.canAddPoint)
@@ -37,9 +39,34 @@ struct TargetListView: View {
                         .id(point.id)
                 }
             }
-            Text((engine.captureKeyAvailable ? engine.captureKey.value + engine.t(" 在指针处添加", " to add at pointer") : engine.t("取点快捷键不可用", "Capture shortcut unavailable")) + engine.t("　·　拖动排序　·　双击编辑", " · Drag to reorder · Double-click to edit"))
-                .font(.system(size: 12)).foregroundStyle(ClickerTheme.muted)
+            Text(instructions).font(.system(size: 12)).foregroundStyle(ClickerTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var instructions: String {
+        if engine.running {
+            return engine.t("暂停后可编辑位置和调整顺序。", "Pause to edit or reorder targets.")
+        }
+        if engine.plan.points.count > 1 {
+            return engine.t("拖动排序 · 双击编辑 · 更多菜单可停用或移动位置", "Drag to reorder · Double-click to edit · More to disable or move")
+        }
+        if engine.plan.points.first?.disabled == true {
+            return engine.t("启用位置后即可调整靶点。", "Enable the target to reposition it.")
+        }
+        if let point = engine.plan.points.first, engine.unavailable(point) {
+            if engine.canConfirm(point) {
+                return engine.t("请先确认位置，再拖动靶点调整。", "Confirm the position before dragging the target.")
+            }
+            return engine.t("请点击「移至此屏」或恢复原显示器布局。", "Choose Move here or restore the previous display layout.")
+        }
+        if !engine.enabled {
+            return engine.t("点击「显示操作栏」，拖动桌面上的 1 号靶点调整位置。", "Choose Show controls, then drag target 1 on the desktop.")
+        }
+        if !engine.targetsVisible {
+            return engine.t("点击操作栏的眼睛图标显示靶点，再拖动调整位置。", "Show targets with the eye icon on the toolbar, then drag target 1.")
+        }
+        return engine.t("拖动桌面上的 1 号靶点调整位置 · 双击列表行编辑", "Drag target 1 on the desktop · Double-click the row to edit")
     }
 
     private func dropZone(before next: UUID?, number: Int, after: Bool) -> some View {
@@ -70,6 +97,18 @@ struct TargetListView: View {
             ? engine.t("重复 \(point.repetitions) 次", "Repeat \(point.repetitions)×")
             : engine.t("按住 \(hold) ms", "Hold \(hold) ms")
         return engine.t("延迟 \(delay) ms", "Delay \(delay) ms") + " · " + detail
+    }
+
+    @ViewBuilder private func actions(_ point: ClickPoint, number: Int) -> some View {
+        Button(engine.t("编辑参数…", "Edit target…")) { engine.overlays?.edit(point.id) }
+        Button(point.disabled ? engine.t("启用", "Enable") : engine.t("停用", "Disable")) { engine.togglePoint(point.id) }
+        Button(engine.t("上移", "Move up")) { engine.moveTarget(point.id, up: true) }.disabled(number == 1)
+        Button(engine.t("下移", "Move down")) { engine.moveTarget(point.id, up: false) }.disabled(number == engine.plan.points.count)
+        Button(engine.t("移到最前", "Move to first")) { engine.reorder(point.id, before: engine.plan.points.first?.id) }
+        Button(engine.t("移到最后", "Move to last")) { engine.reorder(point.id, before: nil) }
+        Divider()
+        Button(engine.t("删除位置", "Delete target"), role: .destructive) { engine.deletePoint(point.id) }
+            .disabled(engine.plan.points.count == 1)
     }
 
     private func targetRow(_ point: ClickPoint, number: Int) -> some View {
@@ -140,21 +179,26 @@ struct TargetListView: View {
                         .disabled(engine.plan.points.count == 1)
                 }.disabled(engine.running)
             }
+            Menu { actions(point, number: number) } label: {
+                Image(systemName: "ellipsis.circle").frame(width: 28, height: 32)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(.secondary)
+            .disabled(engine.running)
+            .help(engine.t("更多操作", "More actions"))
+            .accessibilityLabel(engine.t("位置 \(number) 的更多操作", "More actions for target \(number)"))
+            .accessibilityActions {
+                if !engine.running && number > 1 {
+                    Button(engine.t("上移", "Move up")) { engine.moveTarget(point.id, up: true) }
+                }
+                if !engine.running && number < engine.plan.points.count {
+                    Button(engine.t("下移", "Move down")) { engine.moveTarget(point.id, up: false) }
+                }
+            }
         }.padding(.horizontal, 12).padding(.vertical, 12).frame(minHeight: 64)
         .background(ClickerTheme.green.opacity(selected ? 0.07 : engine.highlightedPoint == point.id ? 0.05 : 0), in: ClickerTheme.panel)
         .clickPanel(selected: selected, highlighted: engine.highlightedPoint == point.id, warning: warning)
         .contentShape(Rectangle())
-        .contextMenu {
-            if !engine.running {
-                Button(engine.t("编辑参数…", "Edit target…")) { engine.overlays?.edit(point.id) }
-                Button(point.disabled ? engine.t("启用", "Enable") : engine.t("停用", "Disable")) { engine.togglePoint(point.id) }
-                Button(engine.t("移到最前", "Move to first")) { engine.reorder(point.id, before: engine.plan.points.first?.id) }
-                Button(engine.t("移到最后", "Move to last")) { engine.reorder(point.id, before: nil) }
-                Divider()
-                Button(engine.t("删除位置", "Delete target"), role: .destructive) { engine.deletePoint(point.id) }
-                    .disabled(engine.plan.points.count == 1)
-            }
-        }
+        .contextMenu { if !engine.running { actions(point, number: number) } }
         .background {
             if !engine.running {
                 VStack(spacing: 0) {

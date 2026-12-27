@@ -3,6 +3,11 @@ import SwiftUI
 import ClickerCore
 
 struct MainView: View {
+    static func initialSize(followsPointer: Bool) -> CGSize {
+        CGSize(width: 520, height: followsPointer ? 370 : 480)
+    }
+    static let minimumSize = CGSize(width: 470, height: 360)
+
     @ObservedObject var engine: ClickEngine
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -83,7 +88,7 @@ struct MainView: View {
             ToolbarItem(placement: .primaryAction) { headerActions }
         }
         .background(ClickerTheme.canvas)
-        .frame(minWidth: 470, minHeight: 440)
+        .frame(minWidth: Self.minimumSize.width, minHeight: Self.minimumSize.height)
         .tint(ClickerTheme.accent)
         .background(PermissionWindow(engine: engine))
         .onAppear {
@@ -126,11 +131,9 @@ struct MainView: View {
 
     private var headerActions: some View {
         HStack {
-            Button(engine.enabled
-                ? engine.t("关闭操作栏", "Close controls")
-                : engine.t("显示操作栏", "Show controls")) { engine.setEnabled(!engine.enabled) }
+            Button(engine.controlsTitle) { engine.setEnabled(!engine.enabled) }
                 .buttonStyle(ClickButtonStyle(.outline))
-                .help(engine.enabled ? engine.t("关闭操作栏并清空本次进度", "Close controls and clear run progress") : engine.t("显示操作栏", "Show controls"))
+                .help(engine.controlsHelp).accessibilityLabel(engine.controlsHelp)
             Button { engine.overlays?.showSettings() } label: {
                 Label(engine.t("应用设置", "Settings"), systemImage: "gearshape").labelStyle(.iconOnly)
             }.buttonStyle(ClickButtonStyle(.ghost)).help(engine.t("应用设置 ⌘,", "Settings ⌘,"))
@@ -202,7 +205,8 @@ struct MainView: View {
     private func runCard(_ proxy: ScrollViewProxy) -> some View {
         let missing = engine.followsPointer ? nil : engine.plan.points.first { !$0.disabled && engine.unavailable($0) }
         let keyFailure = engine.stopKeysFailed && engine.hasTargets && missing == nil
-        let blocked = !engine.running && (!engine.hasTargets || missing != nil || keyFailure)
+        let invalid = !engine.invalidInputs.isEmpty
+        let blocked = !engine.running && (invalid || !engine.hasTargets || missing != nil || keyFailure)
         let obstructed = engine.paused && engine.pauseReason == .obstructed
         let title = !engine.hasTargets ? engine.t("没有启用的位置", "No active targets") :
             blocked ? engine.t("暂不可启动", "Cannot start") :
@@ -221,7 +225,9 @@ struct MainView: View {
                         }
                     }
                     Group {
-                        if keyFailure {
+                        if invalid {
+                            Text(engine.t("默认点击参数有误", "Invalid default click settings"))
+                        } else if keyFailure {
                             Text(engine.t("停止快捷键不可用", "Stop shortcuts unavailable"))
                         } else if blocked {
                             if let missing, let index = engine.plan.points.firstIndex(where: { $0.id == missing.id }) {
@@ -248,7 +254,12 @@ struct MainView: View {
                     }.font(.system(size: 12)).foregroundStyle(ClickerTheme.muted).monospacedDigit()
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if blocked {
-                    if keyFailure {
+                    if invalid {
+                        Button(engine.t("检查参数", "Review settings")) {
+                            expanded = true
+                            proxy.scrollTo("timing", anchor: .top)
+                        }.buttonStyle(ClickButtonStyle(.outline))
+                    } else if keyFailure {
                         Button(engine.t("重新检测", "Check again")) { engine.retryStopKeys() }
                             .buttonStyle(ClickButtonStyle(.outline))
                     } else if let missing {
@@ -273,7 +284,7 @@ struct MainView: View {
                     Button { engine.stop() } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "stop.fill").frame(width: 16)
-                            Text(engine.t("停止", "Stop")).fontWeight(.semibold)
+                            Text(engine.stopTitle).fontWeight(.semibold)
                         }.fixedSize(horizontal: true, vertical: false)
                     }.buttonStyle(ClickButtonStyle(.outline, height: 36, inset: 16))
                         .help(engine.stopHelp).accessibilityLabel(engine.stopHelp)
@@ -300,6 +311,10 @@ struct MainView: View {
                     }
                 }
             }.font(.caption).foregroundStyle(ClickerTheme.muted)
+            if engine.paused {
+                Text(engine.t("停止或关闭操作栏将清空本次进度。", "Stopping or closing controls resets progress."))
+                    .font(.caption).foregroundStyle(ClickerTheme.muted)
+            }
         }.padding(16).frame(minHeight: 84).clickPanel(warning: blocked || obstructed)
     }
 
@@ -314,11 +329,14 @@ struct MainView: View {
 
     private func rateButton(_ rate: Int) -> some View {
         let preset = [1, 5, 10, 20].first { engine.delay(for: $0) == engine.plan.defaultDelay }
-        let selected = rate == (editingDelay ? 0 : preset ?? 0)
+        let selected = rate == (editingDelay || engine.invalidInputs[.delay] != nil ? 0 : preset ?? 0)
         return Button {
             engine.commitField?()
             editingDelay = rate == 0
-            if let delay = engine.delay(for: rate) { engine.plan.defaultDelay = delay }
+            if let delay = engine.delay(for: rate) {
+                engine.invalidInputs[.delay] = nil
+                engine.plan.defaultDelay = delay
+            }
         } label: {
             Text(rate == 0 ? engine.t("自定义", "Custom") : String(rate)).fixedSize().frame(minWidth: rate == 0 ? 50 : 24)
         }.buttonStyle(ClickButtonStyle(selected ? .segment : .ghost, height: 28))
@@ -335,7 +353,7 @@ struct MainView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(engine.t("每秒点击约", "Actions/s ≈"))
-                    if engine.plan.isValid {
+                    if engine.plan.isValid && engine.invalidInputs[.delay] == nil && engine.invalidInputs[.hold] == nil {
                         let speed = 1000 / (engine.plan.defaultDelay + engine.plan.defaultHold)
                         Text(speed.formatted(.number.precision(.significantDigits(1...3))) + " / s")
                             .font(.caption).foregroundStyle(ClickerTheme.muted)
@@ -348,11 +366,11 @@ struct MainView: View {
                     }
                 }.padding(2).background(ClickerTheme.subtle, in: ClickerTheme.control)
             }
-            NumberRow(title: engine.t("点击前延迟", "Delay before click"), value: $engine.plan.defaultDelay, unit: "ms", range: ClickPoint.delayRange, workspace: engine)
+            NumberRow(field: .delay, title: engine.t("点击前延迟", "Delay before click"), value: $engine.plan.defaultDelay, unit: "ms", range: ClickPoint.delayRange, workspace: engine)
                 .focused($editingDelay)
-            NumberRow(title: engine.t("按住时长", "Hold duration"), value: $engine.plan.defaultHold, unit: "ms", range: ClickPoint.holdRange, workspace: engine)
+            NumberRow(field: .hold, title: engine.t("按住时长", "Hold duration"), value: $engine.plan.defaultHold, unit: "ms", range: ClickPoint.holdRange, workspace: engine)
             if !engine.followsPointer {
-                NumberRow(title: engine.t("位置随机半径", "Position radius"), value: $engine.plan.defaultRadius,
+                NumberRow(field: .radius, title: engine.t("位置随机半径", "Position radius"), value: $engine.plan.defaultRadius,
                           unit: "pt", range: ClickPoint.radiusRange, workspace: engine)
             }
             Divider()
@@ -363,12 +381,12 @@ struct MainView: View {
                                      (.cycles, engine.t("指定轮数", "Cycles")),
                                      (.duration, engine.t("指定时长", "Duration"))])
                 if engine.plan.duration != nil {
-                    ValidatedNumber(engine: engine, title: engine.t("时长", "Duration"),
+                    ValidatedNumber(engine: engine, field: .duration, title: engine.t("时长", "Duration"),
                                     value: Binding(get: { engine.plan.duration ?? 300 }, set: { engine.plan.duration = $0 }),
                                     range: ClickPlan.durationRange, format: IntegerFormatStyle<Int>.number.grouping(.never))
                     Text(engine.t("秒", "sec")).font(.system(size: 12)).foregroundStyle(ClickerTheme.muted).frame(width: 24, alignment: .leading)
                 } else if engine.plan.cycles != 0 {
-                    ValidatedNumber(engine: engine, title: engine.t("轮数", "Cycles"), value: $engine.plan.cycles,
+                    ValidatedNumber(engine: engine, field: .cycles, title: engine.t("轮数", "Cycles"), value: $engine.plan.cycles,
                                     range: ClickPlan.fixedCyclesRange, format: IntegerFormatStyle<Int>.number.grouping(.never))
                     Text(engine.t("轮", "×")).font(.system(size: 12)).foregroundStyle(ClickerTheme.muted).frame(width: 24, alignment: .leading)
                 }
@@ -380,6 +398,7 @@ struct MainView: View {
                     ForEach([1, 5, 10], id: \.self) { minutes in
                         Button(engine.t("\(minutes) 分钟", "\(minutes) min")) {
                             engine.commitField?()
+                            engine.invalidInputs[.duration] = nil
                             engine.plan.duration = minutes * 60
                         }.buttonStyle(ClickButtonStyle(.outline, height: 28))
                     }
@@ -391,7 +410,7 @@ struct MainView: View {
                         .font(.system(size: 12)).foregroundStyle(ClickerTheme.muted)
                     Spacer()
                     Button(engine.t("应用到所有位置…", "Apply to all…")) { confirm = true }
-                        .buttonStyle(ClickButtonStyle(.link)).disabled(!engine.plan.isValid)
+                        .buttonStyle(ClickButtonStyle(.link)).disabled(!engine.plan.isValid || !engine.invalidInputs.isEmpty)
                         .alert(engine.t("覆盖所有位置的参数？", "Overwrite all target settings?"), isPresented: $confirm) {
                             Button(engine.t("取消", "Cancel"), role: .cancel) {}
                             Button(engine.t("应用到全部", "Apply to all")) { engine.applyDefaults() }

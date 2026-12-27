@@ -74,6 +74,8 @@ final class PointDraft: ObservableObject {
 }
 
 struct PointEditor: View {
+    static let contentSize = CGSize(width: 440, height: 410)
+
     @ObservedObject var engine: ClickEngine
     @ObservedObject var draft: PointDraft
     private var point: ClickPoint { draft.point }
@@ -131,8 +133,8 @@ struct PointEditor: View {
                 } else if engine.paused && point != draft.original {
                     Text(engine.t("保存修改将重置暂停进度。", "Saving changes will reset paused progress.")).foregroundStyle(ClickerTheme.warning)
                 }
-                Spacer(minLength: 0)
-            }.padding(20).disabled(engine.running)
+            }.frame(maxHeight: .infinity, alignment: .top)
+                .padding(.horizontal, 20).padding(.vertical, 12).disabled(engine.running)
             Divider()
             HStack(spacing: 8) {
                 Button(role: .destructive) { engine.deletePoint(point.id) } label: {
@@ -142,8 +144,8 @@ struct PointEditor: View {
                 Button { close() } label: { Text(engine.t("取消", "Cancel")).frame(width: 52) }.keyboardShortcut(.cancelAction).buttonStyle(ClickButtonStyle(.outline))
                 Button(engine.t("保存", "Save")) { engine.updatePoint(point); close() }
                     .keyboardShortcut(.defaultAction).buttonStyle(ClickButtonStyle(.primary)).disabled(!draft.canSave || engine.running)
-            }.padding(.horizontal, 20).padding(.vertical, 14)
-        }.frame(width: 440, height: 460).background(ClickerTheme.canvas).tint(ClickerTheme.accent)
+            }.padding(.horizontal, 20).padding(.vertical, 10)
+        }.frame(width: Self.contentSize.width, height: Self.contentSize.height).background(ClickerTheme.canvas).tint(ClickerTheme.accent)
     }
 
     @ViewBuilder private var general: some View {

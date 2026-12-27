@@ -310,3 +310,55 @@ extension ClickEngineTests {
         XCTAssertEqual(engine.clockText, "00:00:00")
     }
 }
+
+extension ClickEngineTests {
+    @MainActor
+    func testInvalidDefaultsBlockStartingUntilAllActiveFieldsAreFixed() throws {
+        let suite = "ClickerTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        engine.setStopCondition(.duration)
+        engine.invalidInputs = [.delay: "0", .radius: "-1", .duration: "0"]
+        let saved = engine.plan
+        let warning = engine.t("请修正或还原默认点击参数中的无效数值。", "Correct or restore invalid values in default click settings.")
+        engine.start()
+        XCTAssertEqual(engine.message, warning)
+        XCTAssertFalse(engine.running)
+        XCTAssertEqual(engine.plan, saved)
+
+        engine.message = nil
+        engine.phase = .paused
+        engine.completedClicks = 7
+        engine.toggleRunning()
+        XCTAssertEqual(engine.message, warning)
+        XCTAssertTrue(engine.paused)
+        XCTAssertEqual(engine.completedClicks, 7)
+        engine.setStopCondition(.continuous)
+        XCTAssertNil(engine.invalidInputs[.duration])
+        engine.followsPointer = true
+        XCTAssertEqual(engine.invalidInputs, [.delay: "0"])
+        XCTAssertFalse(engine.canToggleRun)
+        engine.invalidInputs[.delay] = nil
+        XCTAssertTrue(engine.canToggleRun)
+    }
+
+    @MainActor
+    func testMoveTargetOneStepAndPreserveSelection() throws {
+        let suite = "ClickerTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        let points = (1...3).map { ClickPoint(x: Double($0), y: 100) }
+        engine.plan.points = points
+        let id = points[1].id
+        engine.moveTarget(id, up: true)
+        engine.moveTarget(id, up: true)
+        XCTAssertEqual(engine.plan.points, [points[1], points[0], points[2]])
+        engine.moveTarget(id, up: false)
+        engine.moveTarget(id, up: false)
+        engine.moveTarget(id, up: false)
+        XCTAssertEqual(engine.plan.points, [points[0], points[2], points[1]])
+        XCTAssertEqual(engine.selection, id)
+    }
+}

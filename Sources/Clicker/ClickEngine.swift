@@ -11,6 +11,18 @@ final class ClickEngine: ObservableObject {
     @Published var language = AppLanguage(rawValue: UserDefaults.standard.string(forKey: "language") ?? "system") ?? .system {
         didSet { UserDefaults.standard.set(language.rawValue, forKey: "language"); overlays?.refresh() }
     }
+    enum Input { case delay, hold, radius, duration, cycles }
+    @Published var invalidInputs: [Input: String] = [:]
+    var canToggleRun: Bool { running || (hasTargets && invalidInputs.isEmpty) }
+    var controlsTitle: String {
+        if !enabled { return t("显示操作栏", "Show controls") }
+        return running || paused ? t("停止并关闭", "Stop & close") : t("关闭操作栏", "Close controls")
+    }
+    var controlsHelp: String {
+        running || paused ? t("停止并关闭操作栏，清空本次进度", "Stop, close controls and reset progress") : controlsTitle
+    }
+    var stopTitle: String { t("停止并重置", "Stop & reset") }
+
     // Commit the workspace field before actions triggered outside its window.
     var commitField: (() -> Void)?
     var openSettings: (() -> Void)?
@@ -131,6 +143,8 @@ final class ClickEngine: ObservableObject {
     func setStopCondition(_ condition: ClickPlan.StopCondition) {
         commitField?()
         guard !running, condition != plan.stopCondition else { return }
+        invalidInputs[.cycles] = nil
+        invalidInputs[.duration] = nil
         var next = plan
         let cycles = defaults.integer(forKey: "lastFixedCycles")
         let duration = defaults.integer(forKey: "lastDuration")
@@ -147,7 +161,7 @@ final class ClickEngine: ObservableObject {
 
     func applyDefaults() {
         commitField?()
-        guard !running, plan.isValid else { return }
+        guard !running, invalidInputs.isEmpty, plan.isValid else { return }
         if overlays?.isEditingPoint == true {
             message = t("请先保存或取消单个位置的编辑，再批量应用。", "Save or cancel the open target editor before applying defaults.")
             return
@@ -163,6 +177,7 @@ final class ClickEngine: ObservableObject {
         didSet {
             guard followsPointer != oldValue else { return }
             stop()
+            if followsPointer { invalidInputs[.radius] = nil }
             defaults.set(followsPointer, forKey: "follow")
         }
     }
@@ -466,6 +481,14 @@ final class ClickEngine: ObservableObject {
         overlays?.refresh()
     }
 
+    func moveTarget(_ id: UUID, up: Bool) {
+        let points = plan.points
+        guard let index = points.firstIndex(where: { $0.id == id }),
+              points.indices.contains(index + (up ? -1 : 1)) else { return }
+        let before = up ? index - 1 : index + 2
+        reorder(id, before: points.indices.contains(before) ? points[before].id : nil)
+    }
+
     func reorder(_ id: UUID, before next: UUID?) {
         guard !running, !followsPointer, id != next,
               let from = plan.points.firstIndex(where: { $0.id == id }),
@@ -602,7 +625,12 @@ final class ClickEngine: ObservableObject {
             overlays?.showMain()
             return
         }
-        guard !running, !recording, overlays?.finishEditing() != false else { return }
+        guard !running, !recording else { return }
+        guard invalidInputs.isEmpty else {
+            message = t("请修正或还原默认点击参数中的无效数值。", "Correct or restore invalid values in default click settings.")
+            return
+        }
+        guard overlays?.finishEditing() != false else { return }
         commitField?()
         guard hasTargets else { message = t("请至少启用一个点击位置。", "Enable at least one target."); return }
         refreshPermission()

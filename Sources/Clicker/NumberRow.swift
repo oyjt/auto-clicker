@@ -25,7 +25,8 @@ func parseFieldNumber<Value: Comparable & LosslessStringConvertible>(
 }
 
 struct ValidatedNumber<Value: Comparable & LosslessStringConvertible, Format: FormatStyle>: View where Format.FormatInput == Value, Format.FormatOutput == String {
-    let engine: ClickEngine
+    @ObservedObject var engine: ClickEngine
+    let field: ClickEngine.Input
     let title: String
     @Binding var value: Value
     let range: ClosedRange<Value>
@@ -33,39 +34,50 @@ struct ValidatedNumber<Value: Comparable & LosslessStringConvertible, Format: Fo
     @State private var draft: String?
     @FocusState private var focused: Bool
 
-    private var parsed: Value? {
-        guard let draft else { return value }
-        return parseFieldNumber(draft, range: range)
+    private var limits: String {
+        format.format(range.lowerBound) + "–" + format.format(range.upperBound)
+            + (Value.self == Double.self ? engine.t("，最多两位小数", ", up to 2 decimals") : "")
     }
 
     @MainActor private func commit() {
-        guard draft != nil else { return }
+        guard let draft else { return }
         engine.commitField = nil
-        if let number = parsed, value != number { value = number }
-        draft = nil
+        if let number = parseFieldNumber(draft, range: range), value != number { value = number }
+        self.draft = nil
     }
 
     var body: some View {
-        TextField(title, text: Binding(get: { draft ?? format.format(value) }, set: { text in
-            draft = text
-            engine.commitField = { commit() }
-        }))
-            .labelsHidden().numberField(invalid: parsed == nil, focused: focused)
+        let invalid = engine.invalidInputs[field] != nil
+        VStack(alignment: .trailing, spacing: 4) {
+            TextField(title, text: Binding(get: {
+                engine.invalidInputs[field] ?? draft ?? format.format(value)
+            }, set: { text in
+                let valid = parseFieldNumber(text, range: range) != nil
+                draft = valid ? text : nil
+                engine.invalidInputs[field] = valid ? nil : text
+                engine.commitField = valid ? { commit() } : nil
+            }))
+            .labelsHidden().numberField(invalid: invalid, focused: focused)
             .focused($focused)
-            .foregroundStyle(parsed == nil ? Color.red : Color.primary)
-            .help(format.format(range.lowerBound) + " – " + format.format(range.upperBound))
+            .foregroundStyle(invalid ? Color.red : Color.primary)
+            .help(limits)
             .onSubmit { commit() }
-            .onChange(of: focused) { active in
-                if !active { commit() }
-            }
-            .onDisappear { if draft != nil { engine.commitField = nil } }
+            .onChange(of: focused) { active in if !active { commit() } }
+            .onDisappear { commit() }
             .onChange(of: value) { _ in
                 if draft != nil { engine.commitField = nil; draft = nil }
             }
+            if invalid {
+                Text(limits).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                Button(engine.t("还原", "Restore")) { engine.invalidInputs[field] = nil }
+                    .buttonStyle(.link).accessibilityLabel(engine.t("还原", "Restore ") + title)
+            }
+        }
     }
 }
 
 struct NumberRow: View {
+    let field: ClickEngine.Input
     let title: String
     @Binding var value: Double
     let unit: String
@@ -76,7 +88,7 @@ struct NumberRow: View {
         HStack(spacing: 6) {
             Text(title)
             Spacer()
-            ValidatedNumber(engine: workspace, title: title, value: $value, range: range,
+            ValidatedNumber(engine: workspace, field: field, title: title, value: $value, range: range,
                             format: FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.fractionLength(0...2)))
             Text(unit).font(.system(size: 12)).foregroundStyle(ClickerTheme.muted).frame(width: 24, alignment: .leading)
         }

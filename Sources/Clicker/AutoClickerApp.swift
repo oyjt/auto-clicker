@@ -4,6 +4,7 @@ import SwiftUI
 
 @main
 struct AutoClickerApp: App {
+    private let initialSize = MainView.initialSize(followsPointer: UserDefaults.standard.bool(forKey: "follow"))
     @StateObject private var engine = ClickEngine()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
@@ -17,7 +18,7 @@ struct AutoClickerApp: App {
                     engine.deletePoint()
                 }
         }
-        .defaultSize(width: 520, height: 620)
+        .defaultSize(width: initialSize.width, height: initialSize.height)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
@@ -31,10 +32,10 @@ struct AutoClickerApp: App {
                 }.keyboardShortcut(",", modifiers: .command)
             }
             CommandMenu(engine.t("点击控制", "Click Controls")) {
-                Button(engine.enabled ? engine.t("关闭悬浮控制", "Close floating controls") : engine.t("启动悬浮控制", "Show floating controls")) { engine.setEnabled(!engine.enabled) }
+                Button(engine.controlsTitle) { engine.setEnabled(!engine.enabled) }
                     .keyboardShortcut("o", modifiers: [.command, .shift])
-                Button(engine.runActionTitle) { engine.toggleRunning(fromButton: true) }.disabled(!engine.hasTargets)
-                Button(engine.t("停止并重置", "Stop & reset")) { engine.stop() }.disabled(!engine.running && !engine.paused)
+                Button(engine.runActionTitle) { engine.toggleRunning(fromButton: true) }.disabled(!engine.canToggleRun)
+                Button(engine.stopTitle) { engine.stop() }.disabled(!engine.running && !engine.paused)
                 Divider()
                 Button(engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(!engine.canAddPoint)
                 if !engine.followsPointer { Button(engine.targetsVisible ? engine.t("隐藏点击位置", "Hide targets") : engine.t("显示点击位置", "Show targets")) { engine.overlays?.toggleVisibility() } }
@@ -98,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.runKeyAvailable = engine.registerKey?(engine.runKey, false) == true
         engine.captureKeyAvailable = engine.registerKey?(engine.captureKey, true) == true
         if !engine.runKeyAvailable || !engine.captureKeyAvailable {
-            engine.message = engine.t("全局快捷键被占用，请通过悬浮栏或菜单栏停止。", "The global shortcut is unavailable. Use the floating toolbar or menu bar to stop.")
+            engine.message = engine.t("全局快捷键被占用，请通过操作栏或菜单栏停止。", "The global shortcut is unavailable. Use the floating toolbar or menu bar to stop.")
         }
         engine.setEscapeEnabled = { [weak self] running in self?.updateEscapeHotkey(running) }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -129,11 +130,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         let toggle = NSMenuItem(title: engine.runActionTitle, action: #selector(toggleRun), keyEquivalent: "")
         menu.autoenablesItems = false
-        toggle.isEnabled = engine.hasTargets
+        toggle.isEnabled = engine.canToggleRun
         toggle.target = self
         menu.addItem(toggle)
         if engine.running || engine.paused {
-            let stop = NSMenuItem(title: engine.t("停止并重置", "Stop & reset"), action: #selector(stopRun), keyEquivalent: "")
+            let stop = NSMenuItem(title: engine.stopTitle, action: #selector(stopRun), keyEquivalent: "")
             stop.target = self
             menu.addItem(stop)
         }

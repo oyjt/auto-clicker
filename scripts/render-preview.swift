@@ -28,9 +28,13 @@ struct Preview {
             ("permission-help-zh", "workspace", .light, .zh),
             ("permission-help-en", "workspace", .dark, .en),
             ("permission-dark-en", "workspace", .dark, .en),
+            ("timing-invalid-zh", "timing", .dark, .zh),
+            ("timing-invalid-en", "timing", .light, .en),
             ("timing-dark-en", "timing", .dark, .en),
             ("pointer-dark-en", "workspace", AppearanceMode.dark, AppLanguage.en),
             ("pointer-light-zh", "workspace", .light, .zh),
+            ("single-light-zh", "single", .light, .zh),
+            ("single-dark-en", "single", .dark, .en),
             ("workspace-retry-zh", "workspace", .light, .zh),
             ("workspace-retry-en", "workspace", .dark, .en),
             ("workspace-light-zh", "workspace", AppearanceMode.light, AppLanguage.zh),
@@ -57,7 +61,7 @@ struct Preview {
                 engine.message = nil
             }
             engine.plan.duration = page == "timing" ? 300 : nil
-            engine.plan.points = [ClickPoint(x: 1466, y: 436)]
+            engine.plan.points = [page == "single" ? ClickPoint(x: 960, y: 540) : ClickPoint(x: 1466, y: 436)]
             engine.selection = engine.plan.points[0].id
             if name.hasPrefix("workspace-") {
                 var second = ClickPoint(x: 820, y: 360)
@@ -82,20 +86,22 @@ struct Preview {
                 engine.plan.points[index] = point
             }
             engine.plan.defaultDelay = name == "timing-dark-en" ? 3600000 : 90
+            if page == "single" { engine.plan.defaultDelay = ClickPlan().defaultDelay }
             engine.plan.cycles = name == "timing-dark-en" ? 1000000 : 0
             if engine.plan.cycles != 0 { engine.plan.duration = nil }
             engine.phase = name.contains("running") ? .clicking : name.contains("paused") ? .paused : .ready
             engine.enabled = engine.paused || engine.running
             engine.completedClicks = engine.paused ? 12 : 0
             engine.completedCycles = engine.paused ? 6 : 0
+            engine.invalidInputs = name.hasPrefix("timing-invalid") ? [.delay: "0", .duration: "0"] : [:]
             let view = NSHostingView(rootView: page == "settings" ? AnyView(PreferencesView(engine: engine, version: Bundle(path: "build/自动点击器.app")?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")) : AnyView(MainView(engine: engine, expanded: page == "timing", help: name.contains("permission-help"),
                 installationURL: URL(fileURLWithPath: "/Applications/自动点击器.app"))))
             let size: CGSize
             switch page {
-            case "narrow": size = CGSize(width: 470, height: 440)
+            case "narrow": size = MainView.minimumSize
             case "settings": size = CGSize(width: 500, height: 600)
-            case "timing": size = CGSize(width: 520, height: 820)
-            default: size = CGSize(width: 520, height: 620)
+            case "timing": size = CGSize(width: 520, height: engine.invalidInputs.isEmpty ? 740 : 780)
+            default: size = MainView.initialSize(followsPointer: engine.followsPointer)
             }
             view.frame = CGRect(origin: .zero, size: size)
             let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -163,6 +169,12 @@ struct Preview {
             RunLoop.current.run(until: Date().addingTimeInterval(0.3))
             let reference = NSHostingView(rootView: FloatingControls(engine: engine, controller: controller))
             let expected = ceil(reference.fittingSize.width)
+            // GeometryReader reports mode changes asynchronously, sometimes after the first layout pass.
+            let deadline = Date().addingTimeInterval(2)
+            while toolbar.bounds.width != expected && Date() < deadline {
+                toolbar.layoutSubtreeIfNeeded()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
             print("\(name): panel \(panel.frame.width), content \(toolbar.bounds.width), expected \(expected)")
             guard toolbar.bounds.size == CGSize(width: expected, height: 52), panel.frame.size == toolbar.bounds.size else {
                 throw NSError(domain: "Preview", code: 1, userInfo: [NSLocalizedDescriptionKey: "Clipped toolbar: \(name)"])
@@ -193,6 +205,7 @@ struct Preview {
             ("point-editor", AppearanceMode.light, AppLanguage.zh),
             ("point-editor-dark-en", .dark, .en),
             ("point-editor-advanced", .dark, .zh),
+            ("point-editor-paused", .dark, .zh),
             ("point-editor-invalid", .light, .en)
         ] {
             engine.language = language
@@ -200,10 +213,14 @@ struct Preview {
             engine.appearance = appearance
             let point = engine.plan.points[0]
             let draft = PointDraft(point)
+            if name.contains("paused") {
+                engine.phase = .paused
+                draft.repetitionText = "2"
+            }
             if name.contains("invalid") { draft.repetitionText = "100001" }
             let editor = NSHostingView(rootView: PointEditor(engine: engine, draft: draft, close: {},
                                                             tab: name.contains("advanced") ? 1 : 0))
-            editor.frame = CGRect(x: 0, y: 0, width: 440, height: 460)
+            editor.frame = CGRect(origin: .zero, size: PointEditor.contentSize)
             let window = NSWindow(contentRect: editor.frame, styleMask: [.titled], backing: .buffered, defer: false)
             window.appearance = NSApp.appearance
             window.contentView = editor

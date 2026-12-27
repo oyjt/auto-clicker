@@ -247,7 +247,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
         engine.selection = id
         let draft = PointDraft(point)
         self.draft = draft
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 440, height: 460), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: PointEditor.contentSize), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = engine.t("点击位置", "Click target") + " \((engine.plan.points.firstIndex(where: { $0.id == id }) ?? 0) + 1) · " + engine.kindName(point.kind)
         window.isReleasedWhenClosed = false
         window.level = .floating
@@ -294,7 +294,7 @@ struct FloatingControls: View {
                     .accessibilityHidden(true)
                 }
                 .frame(width: 24, height: 32).help(engine.t("拖动操作栏，运行时会自动暂停", "Drag toolbar; pauses clicking while you move it"))
-            control(engine.runSymbol, engine.runActionTitle, primary: true) { engine.toggleRunning(fromButton: true) }.disabled(!engine.hasTargets)
+            control(engine.runSymbol, engine.runActionTitle, primary: true) { engine.toggleRunning(fromButton: true) }.disabled(!engine.canToggleRun)
             separator
             HStack(spacing: 2) {
                 if engine.running || engine.paused {
@@ -335,7 +335,7 @@ struct FloatingControls: View {
             }
             control("gearshape", engine.t("打开设置", "Open settings")) { controller.showSettings() }
             separator
-            control("xmark", engine.t("停止并关闭悬浮控制", "Stop and close controls")) { engine.setEnabled(false) }
+            control("xmark", engine.controlsHelp) { engine.setEnabled(false) }
         }
         .padding(.horizontal, 8)
         .frame(height: ToolbarLayout.height - 8)
@@ -346,7 +346,7 @@ struct FloatingControls: View {
         }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ToolbarLayout.cornerRadius, style: .continuous))
         .contextMenu {
-            Button(engine.t("停止并重置", "Stop & reset")) { engine.stop() }
+            Button(engine.stopTitle) { engine.stop() }
                 .disabled(!engine.running && !engine.paused)
             Divider()
             Button(engine.t("回到顶部居中", "Move to top center")) { controller.resetPosition() }

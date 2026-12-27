@@ -107,10 +107,12 @@ struct PreferencesView: View {
                         Divider()
                         if let error { Text(error).foregroundStyle(ClickerTheme.warning).padding(.vertical, 6) }
                         if capture != nil { Text(Shortcut.modifiers.joined(separator: "   ") + "   ·   Esc " + engine.t("取消", "Cancel")).font(.caption) }
-                        SwitchRow(title: engine.t("按住快捷键运行，松开暂停", "Hold shortcut to run, release to pause"), value: $engine.holdToRun).disabled(engine.running).frame(minHeight: 46)
+                        SwitchRow(title: engine.t("按住快捷键运行，松开暂停", "Hold shortcut to run, release to pause"), value: $engine.holdToRun)
+                            .help(engine.t("只影响快捷键，操作栏按钮仍可单击切换。", "Only affects the shortcut. Toolbar buttons still toggle with a click."))
+                            .disabled(engine.running).frame(minHeight: 46)
                         Divider()
                         HStack {
-                            Text(engine.t("停止当前执行", "Stop current run"))
+                            Text(engine.stopTitle)
                             Spacer()
                             Text(engine.running && !engine.globalEscapeAvailable
                                 ? engine.t("Esc 不可用", "Esc unavailable") : engine.t("运行时按 Esc", "Esc while running")).foregroundStyle(ClickerTheme.muted)
@@ -121,7 +123,9 @@ struct PreferencesView: View {
                                    choices: [(-1, engine.t("默认（仅跟随鼠标 3 秒）", "Default (pointer only, 3s)")),
                                              (0, engine.t("关闭", "Off")), (1, "1 s"), (3, "3 s"), (5, "5 s")]).frame(minHeight: 46)
                         Divider()
-                        SwitchRow(title: engine.t("固定位置运行时，移动鼠标暂停", "Pause fixed targets on pointer movement"), value: $engine.pauseOnMove).frame(minHeight: 46)
+                        SwitchRow(title: engine.t("固定位置运行时，移动鼠标暂停", "Pause fixed targets on pointer movement"), value: $engine.pauseOnMove)
+                            .help(engine.t("手动移动鼠标时暂停，保留当前进度。跟随鼠标模式不受影响。", "Moving the mouse pauses fixed targets and keeps progress. Follow pointer is unaffected."))
+                            .frame(minHeight: 46)
                     }.disabled(engine.running)
                     section(engine.t("权限", "Permissions")) {
                         HStack {

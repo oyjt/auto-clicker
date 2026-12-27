@@ -83,13 +83,15 @@ Use the keyboard to pause if automated mouse movement makes the toolbar hard to 
 
 ## Customize clicks
 
-Click a row or marker to select it. Drag the leading grip to reorder targets. Right-click to disable, enable or move a target. Select **Enable** on a disabled row to turn it back on. Disabled targets keep their number and coordinates but hide their marker and skip playback. In the workspace, Delete removes the selected target and ⌘Z restores a deletion from this session outside text fields.
+Click a row or marker to select it. Drag the leading grip to reorder targets. Use the row’s **More actions** menu or right-click to disable, enable, move up or move down. Select **Enable** on a disabled row to turn it back on. Disabled targets keep their number and coordinates but hide their marker and skip playback. In the workspace, Delete removes the selected target and ⌘Z restores a deletion from this session outside text fields.
 
 New targets follow global delay, hold duration and radius. Double-click a target to change inheritance. Click type, repetitions and random delay stay independent. Turning off inheritance restores custom values.
 
 If the original location is unavailable, undo tries a free position and asks you to check it. If no space is available, retry later. Save or cancel pending target edits before using Hold to Run.
 
-Expand **Default click settings** in the workspace. Changing the plan resets paused progress. Switching back to fixed cycles restores the previous count. Press Return or leave the field to save valid defaults. Invalid entries revert. Save or cancel the target editor before applying bulk changes. Speed presets account for hold duration. Confirm bulk changes to link all targets to global delay, hold duration and radius.
+The initial window height follows the saved mode unless macOS restores a previous size. Switching modes keeps the current window size.
+
+Expand **Default click settings** in the workspace. Changing the plan resets paused progress. Switching back to fixed cycles restores the previous count. Press Return or leave the field to save valid defaults. Invalid entries stay visible and block starting or resuming. Correct the value or select **Restore** to use the last valid value. Save or cancel the target editor before applying bulk changes. Speed presets account for hold duration. Confirm bulk changes to link all targets to global delay, hold duration and radius.
 Edit an individual target when it needs a different click type, timing or repeat
 count. A cycle runs every target in order; choose **Until stopped** to keep going
 until stopped. Delay is measured before each click and excludes hold duration;
