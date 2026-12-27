@@ -23,20 +23,27 @@ policies must allow the workflow's `contents: write` permission.
 
 ## Record changes
 
-Keep user-visible changes in `CHANGELOG.md`, under `## [Unreleased]`, using
-`### Added`, `### Changed`, `### Fixed` or `### Removed` as needed.
-Before a release, move those changes into a dated version section and leave
-`Unreleased` available for the next version:
+Record each user-visible change under `## [Unreleased]` in Simplified Chinese
+and English, one matching bullet per language in the same order. Before release,
+move both lists to a dated section and leave Unreleased available for future work.
 
 ```markdown
 ## [Unreleased]
 
-## [1.1.0] - YYYY-MM-DD
+## [1.8.0] - YYYY-MM-DD
 
-### Added
+### 改进
 
-- Describe the change from the user's point of view.
+- 缩小位置编辑窗口。
+
+### Changes
+
+- Made the target editor more compact.
 ```
+
+From 1.5.0 onward, the extractor requires both headings in this order, matching
+bullet counts and text in each language. Review translations for equivalent
+meaning. Earlier versions retain their original format.
 
 Use exactly one nonempty section per version. Version numbers use three numeric
 components (`X.Y.Z`); tags add a `v` prefix (`vX.Y.Z`). Suffixes such as `-beta.1`
@@ -60,11 +67,19 @@ numeric version tag. The initial `1.0.0` entry is prepared for the first release
    ./scripts/package-dmg.sh 1.0.0
    ```
 
-3. Push the release commit to GitHub. On the repository's **Releases** page,
-   choose **Draft a new release**, create a tag such as `v1.0.0` targeting that
-   commit, and copy the matching changelog section into the description.
-   `build/AutoClicker-1.0.0-release-notes.md` contains the extracted section.
-4. Select **Publish release**. The **Release DMG** workflow starts on
+3. Push the release commit to GitHub. From that clean checkout, run the following
+   command with the intended version. The validation must succeed before GitHub
+   creates the release. The published-event workflow can only block packaging
+   and uploads after publication, so use this command for the preflight check.
+
+   ```sh
+   version=1.8.0
+   notes=$(python3 scripts/release-notes.py "$version") &&
+     gh release create "v$version" --target "$(git rev-parse HEAD)" \
+       --title "Auto Clicker v$version" --notes "$notes"
+   ```
+
+4. The **Release DMG** workflow starts on
    [`release: published`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#release).
    It does not run for an unpublished draft or a tag push alone.
 5. Wait for the workflow to finish and confirm these assets appear on the Release:

@@ -37,6 +37,10 @@ them into this file. `README.md` is the English user guide; keep
 - Keep `local.autoclicker.mac` stable unless the task requires a migration;
   changing it can affect saved settings and Accessibility permissions.
 - Record user-visible changes under `Unreleased` in [CHANGELOG.md](CHANGELOG.md).
+  Keep matching Simplified Chinese (`### 改进`) and English (`### Changes`) bullet
+  lists in the same order. Validate both before publishing as described in
+  [the release guide](docs/RELEASING.md). Use the same text for the GitHub
+  release and its Markdown attachment.
   Keep developer details in `docs/`, not in the user-facing READMEs.
 
 ## Verify the change

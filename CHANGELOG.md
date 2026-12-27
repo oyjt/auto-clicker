@@ -15,11 +15,22 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 - 单个位置显示靶点定位提示，显示器变化时会提示确认或迁移位置。列表行新增「更多操作」，可逐行移动、启用或停用位置。
 - 运行和暂停时明确提示关闭操作栏会重置进度。
 
+### Changes
+
+- Reduced the initial height of the main window and made the target editor more compact. You can resize the main window to a shorter height. Follow pointer opens in a shorter window by default. Switching modes keeps the current window size.
+- Invalid entries in Default click settings stay visible alongside the allowed range. Correct them or choose Restore before starting or resuming.
+- Added guidance for positioning a single target and confirming or moving it when the display layout changes. Use More actions on a target row to move it up or down, enable it, or disable it.
+- Clarified that closing the floating toolbar resets progress while clicking is active or paused.
+
 ## [1.6.0] - 2026-12-27
 
 ### 改进
 
 - 点击「去开启」直达辅助功能设置。列表中找不到自动点击器时，可将浮栏下方的应用条拖入列表，拖动时显示带图标和名称的缩略条。检测到授权后，浮栏自动关闭。
+
+### Changes
+
+- Choose Enable in Settings to open Accessibility settings directly. If Auto Clicker is missing from the list, drag the app row from the floating setup guide into the list. A compact drag preview shows the app icon and name. The guide closes automatically once access is granted.
 
 ## [1.5.0] - 2026-12-27
 

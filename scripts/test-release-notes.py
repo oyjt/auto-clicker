@@ -13,6 +13,18 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertEqual(module.release_notes(changelog, "1.2.3"),
                          "## [1.2.3] - 2026-11-07\n\n### Fixed\n\n- A fix\n")
 
+    def test_bilingual_release_notes(self):
+        header = "## [1.5.0] - 2026-12-27\n"
+        zh = "### 改进\n\n- 修复窗口布局。\n"
+        en = "### Changes\n\n- Fixed window layout.\n"
+        notes = header + zh + en
+        self.assertEqual(module.release_notes(notes, "1.5.0"), notes)
+        for body in [zh, en, en + zh, zh + "### Changes\n", zh + en + "- Extra\n",
+                     zh + en.replace("Fixed window layout.", "修复 macOS 布局。"),
+                     zh.replace("修复窗口布局。", "Fixed layout.") + en]:
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                module.release_notes(header + body, "1.5.0")
+
     def test_rejects_invalid_missing_empty_and_duplicate_versions(self):
         for changelog, version in [
             ("## [1.2.3]\n- Change", "v1.2.3"),
