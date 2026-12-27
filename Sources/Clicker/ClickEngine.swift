@@ -90,7 +90,7 @@ final class ClickEngine: ObservableObject {
     var elapsed: Int { Int(activeTime) }
     var remaining: Int? { plan.duration.map { max(0, $0 - elapsed) } }
     var clockText: String {
-        let seconds = remaining ?? elapsed
+        let seconds = finished ? elapsed : remaining ?? elapsed
         return String(format: "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
     }
 
@@ -170,7 +170,10 @@ final class ClickEngine: ObservableObject {
     }
     @Published var runKey = Shortcut.run
     @Published var captureKey = Shortcut.capture
-    @Published var runKeyAvailable = true
+    @Published private(set) var stopKeysFailed = false
+    @Published var runKeyAvailable = true {
+        didSet { if runKeyAvailable { stopKeysFailed = false } }
+    }
     @Published var captureKeyAvailable = true
     var registerKey: ((Shortcut, Bool) -> Bool)?
     private var keyDown = false
@@ -504,7 +507,7 @@ final class ClickEngine: ObservableObject {
     }
 
     var runActionTitle: String {
-        running ? t("暂停", "Pause") : (paused ? t("继续", "Resume") : finished ? t("再次执行", "Run again") : t("开始点击", "Start clicking"))
+        running ? t("暂停", "Pause") : (paused ? t("继续", "Resume") : finished ? t("重新开始", "Run again") : t("开始点击", "Start clicking"))
     }
     var runSymbol: String { running ? "pause.fill" : "play.fill" }
     var statusTitle: String {
@@ -550,13 +553,25 @@ final class ClickEngine: ObservableObject {
         return true
     }
 
-    func prepareSafeguards() -> Bool {
+    func retryStopKeys() {
+        guard stopKeysFailed, !running, !recording else { return }
+        if changeKey(runKey, capture: false, report: false) { return }
+        if registerStopKey() { setEscapeEnabled?(false) }
+    }
+
+    private func registerStopKey() -> Bool {
         setEscapeEnabled?(true)
-        guard globalEscapeAvailable || runKeyAvailable else {
+        stopKeysFailed = !globalEscapeAvailable && !runKeyAvailable
+        guard !stopKeysFailed else {
             setEscapeEnabled?(false)
             message = t("Esc 和暂停快捷键均不可用，请先在设置中恢复快捷键。", "Esc and pause shortcut unavailable. Restore a shortcut in Settings.")
             return false
         }
+        return true
+    }
+
+    func prepareSafeguards() -> Bool {
+        guard registerStopKey() else { return false }
         guard watchMovement() else {
             setEscapeEnabled?(false)
             message = t("无法监听鼠标移动，请重新授权或关闭移动暂停。", "Cannot monitor movement. Check access or turn off pause on movement.")

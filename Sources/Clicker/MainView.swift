@@ -7,55 +7,82 @@ struct MainView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State var expanded = false
-    @State private var help = false
+    @State var help = false
+    var installationURL = Bundle.main.bundleURL
     @State private var confirm = false
     @State private var reset = false
     @FocusState private var editingDelay: Bool
     @State private var keyboardMonitor: Any?
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    header
-                    if engine.needsRecovery {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label(engine.t("无法读取点击配置", "Cannot read click settings"), systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(.orange)
-                            Text(engine.t("原数据已保留。重置前不会保存修改或执行点击。", "Original data kept. Saving and clicking are disabled until reset."))
-                            Button(engine.t("备份并重置…", "Back up and reset…")) { reset = true }
-                                .alert(engine.t("备份原数据并保存当前配置？", "Back up original data and save current settings?"), isPresented: $reset) {
-                                    Button(engine.t("取消", "Cancel"), role: .cancel) {}
-                                    Button(engine.t("备份并重置", "Back up and reset")) { engine.confirmRecovery() }
-                                }
+            VStack(spacing: 16) {
+                HStack(spacing: 2) {
+                    modeButton(false)
+                    modeButton(true)
+                }
+                .padding(3).background(ClickerTheme.subtle, in: ClickerTheme.panel)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(engine.t("点击模式", "Click mode"))
+                .disabled(engine.running)
+                if engine.running || (engine.trusted && !engine.needsRecovery) {
+                    runCard(proxy)
+                }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if engine.needsRecovery {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label(engine.t("无法读取点击配置", "Cannot read click settings"), systemImage: "exclamationmark.triangle")
+                                    .foregroundStyle(.orange)
+                                Text(engine.t("原数据已保留。重置前不会保存修改或执行点击。", "Original data kept. Saving and clicking are disabled until reset."))
+                                Button(engine.t("备份并重置…", "Back up and reset…")) { reset = true }
+                                    .buttonStyle(ClickButtonStyle(.outline))
+                                    .alert(engine.t("备份原数据并保存当前配置？", "Back up original data and save current settings?"), isPresented: $reset) {
+                                        Button(engine.t("取消", "Cancel"), role: .cancel) {}
+                                        Button(engine.t("备份并重置", "Back up and reset")) { engine.confirmRecovery() }
+                                    }
+                            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).clickPanel(warning: true)
                         }
-                    }
-                    Picker(engine.t("点击模式", "Click mode"), selection: Binding(get: { engine.followsPointer }, set: { follow in
-                        if engine.overlays?.finishEditing() != false { engine.followsPointer = follow }
-                    })) {
-                        Text(engine.t("固定位置", "Fixed targets")).tag(false)
-                        Text(engine.t("跟随鼠标", "Follow pointer")).tag(true)
-                    }.pickerStyle(.segmented).labelsHidden().disabled(engine.running)
-                    VStack(alignment: .leading, spacing: 14) {
-                        if engine.trusted || engine.running { runCard } else { permission }
-                    }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
-                    if engine.followsPointer {
-                        pointer
-                    } else { TargetListView(engine: engine) }
-                    Divider()
-                    DisclosureGroup(engine.t("默认点击参数", "Default click settings"), isExpanded: $expanded) {
-                        timing.padding(.top, 10)
-                    }.font(.headline)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: expanded)
-                }.padding(22).frame(maxWidth: 660).frame(maxWidth: .infinity)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: engine.followsPointer)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: engine.plan.points.count)
-            }
-            .onChange(of: engine.selection) { id in
-                if let id, !engine.followsPointer { proxy.scrollTo(id) }
-            }
+                        if !engine.trusted && !engine.running {
+                            VStack(alignment: .leading, spacing: 12) { permission }
+                                .padding(16).frame(maxWidth: .infinity, alignment: .leading).clickPanel()
+                        }
+                        if engine.followsPointer {
+                            pointer.frame(maxWidth: .infinity, alignment: .leading).padding(16).clickPanel()
+                        } else { TargetListView(engine: engine) }
+                        VStack(spacing: 8) {
+                            Divider()
+                            Button { expanded.toggle() } label: {
+                                HStack {
+                                    Text(engine.t("默认点击参数", "Default click settings"))
+                                        .font(.system(size: 14, weight: .semibold))
+                                    Spacer()
+                                    if !expanded {
+                                        Text(engine.plan.defaultDelay.formatted() + " ms · " + cycles)
+                                            .font(.system(size: 12)).foregroundStyle(ClickerTheme.muted)
+                                    }
+                                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                        .foregroundStyle(ClickerTheme.muted).frame(width: 14)
+                                }.frame(minHeight: 32).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                                .accessibilityValue(expanded ? engine.t("已展开", "Expanded") : engine.t("已折叠", "Collapsed"))
+                            if expanded { timing }
+                        }.id("timing")
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: expanded)
+                    }.padding(.bottom, 20).padding(.horizontal, 20)
+                }
+                .padding(.horizontal, -20)
+                .onChange(of: engine.selection) { id in
+                    if let id, !engine.followsPointer { proxy.scrollTo(id) }
+                }
+                .onChange(of: expanded) { open in
+                    if open { DispatchQueue.main.async { proxy.scrollTo("timing", anchor: .top) } }
+                }
+            }.padding([.top, .horizontal], 20).frame(maxWidth: 660).frame(maxWidth: .infinity)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { headerActions }
+        }
+        .background(ClickerTheme.canvas)
         .frame(minWidth: 470, minHeight: 440)
         .tint(ClickerTheme.accent)
         .background(PermissionWindow(engine: engine))
@@ -83,42 +110,74 @@ struct MainView: View {
         } message: { Text(engine.message ?? "") }
     }
 
-    private var header: some View {
+    private func modeButton(_ follow: Bool) -> some View {
+        let selected = engine.followsPointer == follow
+        return Button {
+            guard !selected, engine.overlays?.finishEditing() != false else { return }
+            engine.followsPointer = follow
+        } label: {
+            Label(follow ? engine.t("跟随鼠标", "Follow pointer") : engine.t("固定位置", "Fixed targets"),
+                  systemImage: follow ? "cursorarrow" : "scope")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(ClickButtonStyle(selected ? .segment : .ghost))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var headerActions: some View {
         HStack {
-            Text(engine.t("点击工作台", "Workspace")).font(.title2.weight(.semibold))
-            Spacer()
             Button(engine.enabled
                 ? engine.t("关闭操作栏", "Close controls")
                 : engine.t("显示操作栏", "Show controls")) { engine.setEnabled(!engine.enabled) }
+                .buttonStyle(ClickButtonStyle(.outline))
                 .help(engine.enabled ? engine.t("关闭操作栏并清空本次进度", "Close controls and clear run progress") : engine.t("显示操作栏", "Show controls"))
             Button { engine.overlays?.showSettings() } label: {
                 Label(engine.t("应用设置", "Settings"), systemImage: "gearshape").labelStyle(.iconOnly)
-            }.help(engine.t("应用设置 ⌘,", "Settings ⌘,"))
+            }.buttonStyle(ClickButtonStyle(.ghost)).help(engine.t("应用设置 ⌘,", "Settings ⌘,"))
         }
     }
 
     private var pointer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(engine.t("移到目标上，用快捷键开始", "Move to the target and use the shortcut"), systemImage: "cursorarrow")
+            Label(engine.t("将鼠标移到目标上", "Move the pointer to the target"), systemImage: "cursorarrow")
                 .font(.headline)
-            Text(engine.t("按钮启动倒计时：\(engine.delaySeconds) 秒。快捷键立即开始。", "Button countdown: \(engine.delaySeconds)s. Shortcuts start immediately."))
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Text(engine.t("延迟 \(engine.plan.defaultDelay.formatted()) ms · 按住 \(engine.plan.defaultHold.formatted()) ms", "Delay \(engine.plan.defaultDelay.formatted()) ms · Hold \(engine.plan.defaultHold.formatted()) ms"))
+            let key = engine.runKey.value
+            let instruction = engine.holdToRun
+                ? engine.t("按住 \(key) 运行，松开暂停。", "Hold \(key) to run, release to pause. ")
+                : engine.t("按 \(key) 立即开始。", "Press \(key) to start immediately. ")
+            let shortcut = engine.runKeyAvailable ? instruction : ""
+            Text(shortcut + (engine.delaySeconds == 0 ? engine.t("按钮立即启动。", "The button starts immediately.") :
+                engine.t("使用按钮启动时倒计时 \(engine.delaySeconds) 秒。", "Button countdown: \(engine.delaySeconds)s.")))
+                .foregroundStyle(ClickerTheme.muted).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     @ViewBuilder private var permission: some View {
         Label(engine.t("需要辅助功能权限", "Allow Accessibility"), systemImage: "lock").font(.headline)
-        Text(engine.t("用于发送鼠标点击，无需录屏权限。", "Used to send clicks. No screen recording required.")).foregroundStyle(.secondary)
+        Text(engine.t("用于发送鼠标点击，无需录屏权限。", "Used to send clicks. No screen recording required.")).foregroundStyle(ClickerTheme.muted)
         HStack {
-            Button(engine.t("打开系统设置", "Open System Settings")) { engine.requestPermission() }.buttonStyle(.borderedProminent)
-            Button(engine.t("重新检测", "Check again")) { engine.refreshPermission(); help = !engine.trusted }
+            Button(engine.t("打开系统设置", "Open System Settings")) { engine.requestPermission() }.buttonStyle(ClickButtonStyle(.primary, height: 36))
+            Button(engine.t("重新检测", "Check again")) { engine.refreshPermission(); help = !engine.trusted }.buttonStyle(ClickButtonStyle(.outline, height: 36))
         }
-        DisclosureGroup(engine.t("已开启仍无法点击？", "Already enabled?"), isExpanded: $help) {
-            InstallationHelp(engine: engine)
-            Text(engine.t("更新后可能仍保留旧授权。退出应用，移除旧条目，再添加当前副本：", "After updating, quit the app, remove the old entry and add this copy:") + "\n" + Bundle.main.bundlePath)
-                .font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 0) {
+            Divider()
+            Button {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { help.toggle() }
+            } label: {
+                HStack {
+                    Text(engine.t("已开启仍无法点击？", "Already enabled but still unable to click?"))
+                        .fontWeight(.medium)
+                    Spacer()
+                    Image(systemName: help ? "chevron.up" : "chevron.down")
+                        .foregroundStyle(ClickerTheme.muted).frame(width: 14)
+                }.frame(maxWidth: .infinity, minHeight: 36).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+                .accessibilityValue(help ? engine.t("已展开", "Expanded") : engine.t("已折叠", "Collapsed"))
+            if help {
+                InstallationHelp(engine: engine, troubleshooting: true, app: installationURL)
+            }
         }
+
     }
 
     private var cycles: String {
@@ -127,73 +186,144 @@ struct MainView: View {
     }
 
     private var elapsedLabel: some View {
-        Text((engine.remaining == nil ? "" : engine.t("剩余 ", "Left ")) + engine.clockText).monospacedDigit()
-    }
-
-    private var statusIcon: String {
-        switch engine.phase {
-        case .ready: return "cursorarrow.click"
-        case .countdown: return "timer"
-        case .clicking: return "play.circle.fill"
-        case .paused: return "pause.circle.fill"
-        case .finished: return "checkmark.circle.fill"
-        }
+        Text((engine.finished ? engine.t("用时 ", "Elapsed ") : engine.remaining == nil ? "" : engine.t("剩余 ", "Left ")) + engine.clockText).monospacedDigit()
     }
 
     private var progressText: Text {
         let count = Text(engine.completedClicks.formatted()).fontWeight(.medium)
         let rounds = Text(engine.completedCycles.formatted()).fontWeight(.medium)
         let actions = Text(engine.t("已执行 ", "")) + count + Text(engine.t(" 次", engine.completedClicks == 1 ? " action" : " actions"))
-        if engine.plan.cycles == 0 && (engine.followsPointer || (engine.activeCount == 1 && engine.plan.points.first(where: { !$0.disabled })?.repetitions == 1)) {
+        if engine.plan.cycles == 0 {
             return actions
         }
         return actions + Text(engine.t(" · 完成 ", " · ")) + rounds + Text(engine.t(" 轮", engine.completedCycles == 1 ? " cycle" : " cycles"))
     }
 
-    @ViewBuilder private var runCard: some View {
-        HStack {
-            Label(engine.statusTitle, systemImage: statusIcon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(engine.paused ? Color.orange : engine.phase == .ready ? Color.secondary : ClickerTheme.accent)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: statusIcon)
-            Spacer()
+    private func runCard(_ proxy: ScrollViewProxy) -> some View {
+        let missing = engine.followsPointer ? nil : engine.plan.points.first { !$0.disabled && engine.unavailable($0) }
+        let keyFailure = engine.stopKeysFailed && engine.hasTargets && missing == nil
+        let blocked = !engine.running && (!engine.hasTargets || missing != nil || keyFailure)
+        let obstructed = engine.paused && engine.pauseReason == .obstructed
+        let title = !engine.hasTargets ? engine.t("没有启用的位置", "No active targets") :
+            blocked ? engine.t("暂不可启动", "Cannot start") :
+            obstructed ? engine.t("因遮挡暂停", "Target blocked") : engine.statusTitle
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 7) {
+                        Circle().fill(blocked || engine.paused ? Color.orange : ClickerTheme.green)
+                            .frame(width: 8, height: 8)
+                        Text(title)
+                            .font(.system(size: 15, weight: .semibold))
+                        if engine.running {
+                            Text(engine.globalEscapeAvailable ? engine.t("Esc 停止", "Esc to stop") : engine.t("Esc 不可用", "Esc unavailable"))
+                                .font(.caption).foregroundStyle(engine.globalEscapeAvailable ? ClickerTheme.muted : Color.orange)
+                        }
+                    }
+                    Group {
+                        if keyFailure {
+                            Text(engine.t("停止快捷键不可用", "Stop shortcuts unavailable"))
+                        } else if blocked {
+                            if let missing, let index = engine.plan.points.firstIndex(where: { $0.id == missing.id }) {
+                                Text(engine.t("请检查位置 \(index + 1) 所在的显示器", "Check display for target \(index + 1)"))
+                            } else {
+                                Text(engine.t("请至少启用一个位置", "Enable at least one target"))
+                            }
+                        } else if engine.phase == .ready || engine.countdown > 0 {
+                            let summary = engine.followsPointer ? engine.t("左键单击", "Left click") :
+                                engine.t("\(engine.activeCount) 个启用位置", engine.activeCount == 1 ? "1 active target" : "\(engine.activeCount) active targets")
+                            ViewThatFits(in: .horizontal) {
+                                Text(summary + " · " + cycles).fixedSize()
+                                Text(summary)
+                            }
+                        } else {
+                            HStack(spacing: 5) {
+                                progressText
+                                Text("·")
+                                if engine.phase == .clicking {
+                                    TimelineView(.periodic(from: .now, by: 1)) { _ in elapsedLabel }
+                                } else { elapsedLabel }
+                            }
+                        }
+                    }.font(.system(size: 12)).foregroundStyle(ClickerTheme.muted).monospacedDigit()
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if blocked {
+                    if keyFailure {
+                        Button(engine.t("重新检测", "Check again")) { engine.retryStopKeys() }
+                            .buttonStyle(ClickButtonStyle(.outline))
+                    } else if let missing {
+                        Button(engine.t("查看位置", "Show target")) {
+                            engine.selection = missing.id
+                            proxy.scrollTo(missing.id, anchor: .center)
+                        }
+                            .buttonStyle(ClickButtonStyle(.outline))
+                    } else if let first = engine.plan.points.first {
+                        Button(engine.t("启用位置 1", "Enable target 1")) { engine.togglePoint(first.id) }
+                            .buttonStyle(ClickButtonStyle(.outline))
+                    }
+                } else {
+                    Button { engine.toggleRunning(fromButton: true) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: engine.runSymbol).frame(width: 16)
+                            Text(engine.runActionTitle).lineLimit(1).minimumScaleFactor(0.85)
+                        }.fixedSize(horizontal: true, vertical: false)
+                    }.buttonStyle(ClickButtonStyle(.primary, height: 36))
+                }
+                if engine.running || engine.paused {
+                    Button { engine.stop() } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "stop.fill").frame(width: 16)
+                            Text(engine.t("停止", "Stop")).fontWeight(.semibold)
+                        }.fixedSize(horizontal: true, vertical: false)
+                    }.buttonStyle(ClickButtonStyle(.outline, height: 36, inset: 16))
+                        .help(engine.stopHelp).accessibilityLabel(engine.stopHelp)
+                } else if !blocked {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(engine.runKeyAvailable ? engine.runKey.value : engine.t("快捷键不可用", "Unavailable"))
+                        if engine.runKeyAvailable && engine.holdToRun {
+                            Text(engine.t("按住运行", "Hold to run"))
+                        }
+                    }
+                        .font(.system(size: 12)).foregroundStyle(ClickerTheme.shortcut)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+            }
             Group {
-                if engine.phase == .clicking {
-                    TimelineView(.periodic(from: .now, by: 1)) { _ in elapsedLabel }
-                } else if engine.phase != .ready { elapsedLabel }
-            }.font(.system(size: 14))
-        }
-        Group {
-            if engine.phase != .ready {
-                progressText
-                if let hint = engine.pauseHint { Text(hint).font(.caption) }
-            } else {
-                Text((engine.followsPointer ? engine.t("左键单击", "Left click") : engine.t("\(engine.activeCount) 个启用位置", engine.activeCount == 1 ? "1 active target" : "\(engine.activeCount) active targets")) + " · " + cycles)
-            }
-        }.foregroundStyle(.secondary).monospacedDigit()
-        HStack(spacing: 10) {
-            Button { engine.toggleRunning(fromButton: true) } label: {
-                Label(engine.runActionTitle, systemImage: engine.runSymbol)
-                    .id(engine.runSymbol).transition(.opacity)
-            }.buttonStyle(RunButtonStyle(primary: true))
-                .disabled(!engine.hasTargets).opacity(engine.hasTargets ? 1 : 0.45)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: engine.runSymbol)
-            if engine.running || engine.paused {
-                Button { engine.stop() } label: {
-                    Label(engine.t("停止", "Stop"), systemImage: "stop.fill")
-                }.buttonStyle(RunButtonStyle(primary: false))
-                    .help(engine.stopHelp).accessibilityLabel(engine.stopHelp)
-            }
-            Spacer()
-            VStack(alignment: .trailing) {
-                Text(engine.runKeyAvailable ? engine.runKey.value : engine.t("快捷键不可用", "Shortcut unavailable")).font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
-                if engine.running && engine.globalEscapeAvailable { Text(engine.t("Esc 停止", "Esc to stop")).font(.caption) }
-                else if engine.running { Text(engine.t("Esc 不可用", "Esc unavailable")).font(.caption).foregroundStyle(.orange) }
-                else if engine.holdToRun { Text(engine.t("按住运行", "Hold to run")).font(.caption) }
-            }.foregroundStyle(.secondary)
-        }
+                if let hint = engine.pauseHint {
+                    HStack {
+                        Text(hint)
+                        if obstructed && engine.enabled {
+                            Spacer()
+                            Button(engine.t("操作栏移至顶部", "Move toolbar to top")) { engine.overlays?.resetPosition() }
+                                .buttonStyle(ClickButtonStyle(.outline, height: 28))
+                        }
+                    }
+                }
+            }.font(.caption).foregroundStyle(ClickerTheme.muted)
+        }.padding(16).frame(minHeight: 84).clickPanel(warning: blocked || obstructed)
+    }
+
+    private var overwriteMessage: String {
+        let count = engine.plan.points.count
+        let custom = engine.plan.points.enumerated().compactMap { index, point in
+            point.inheritsDefaults ? nil : String(index + 1)
+        }.joined(separator: ", ")
+        let summary = engine.t("将默认延迟、按住时长和半径应用到 \(count) 个位置。", "Apply default delay, hold and radius to all targets (\(count)).")
+        return custom.isEmpty ? summary : summary + engine.t("将覆盖位置 \(custom) 的自定义值。", " Custom values will be replaced for targets \(custom).")
+    }
+
+    private func rateButton(_ rate: Int) -> some View {
+        let preset = [1, 5, 10, 20].first { engine.delay(for: $0) == engine.plan.defaultDelay }
+        let selected = rate == (editingDelay ? 0 : preset ?? 0)
+        return Button {
+            engine.commitField?()
+            editingDelay = rate == 0
+            if let delay = engine.delay(for: rate) { engine.plan.defaultDelay = delay }
+        } label: {
+            Text(rate == 0 ? engine.t("自定义", "Custom") : String(rate)).fixedSize().frame(minWidth: rate == 0 ? 50 : 24)
+        }.buttonStyle(ClickButtonStyle(selected ? .segment : .ghost, height: 28))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .disabled(rate != 0 && engine.delay(for: rate) == nil)
     }
 
     private var timing: some View {
@@ -202,76 +332,73 @@ struct MainView: View {
                 Label(engine.t("修改点击参数将重置当前进度。", "Changing click settings will reset progress."), systemImage: "exclamationmark.triangle")
                     .font(.caption).foregroundStyle(.orange)
             }
-            Text(engine.t("新位置和跟随鼠标使用全局参数。自定义位置保持独立。", "New targets and pointer mode use global settings. Custom targets stay independent.")).font(.caption).foregroundStyle(.secondary)
-            let rates = [1, 5, 10, 20]
-            let preset = rates.first { engine.delay(for: $0) == engine.plan.defaultDelay }
-            Picker(engine.t("每秒约", "Actions/s ≈"), selection: Binding(
-                get: { editingDelay ? 0 : (preset ?? 0) },
-                set: { rate in
-                    engine.commitField?()
-                    editingDelay = rate == 0
-                    if let delay = engine.delay(for: rate) { engine.plan.defaultDelay = delay }
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(engine.t("每秒点击约", "Actions/s ≈"))
+                    if engine.plan.isValid {
+                        let speed = 1000 / (engine.plan.defaultDelay + engine.plan.defaultHold)
+                        Text(speed.formatted(.number.precision(.significantDigits(1...3))) + " / s")
+                            .font(.caption).foregroundStyle(ClickerTheme.muted)
+                    }
                 }
-            )) {
-                ForEach(rates, id: \.self) { rate in
-                    Text(String(rate)).tag(rate).disabled(engine.delay(for: rate) == nil)
-                }
-                Text(engine.t("自定义", "Custom")).tag(0)
-            }.pickerStyle(.segmented)
+                Spacer()
+                HStack(spacing: 2) {
+                    ForEach([1, 5, 10, 20, 0], id: \.self) { rate in
+                        rateButton(rate)
+                    }
+                }.padding(2).background(ClickerTheme.subtle, in: ClickerTheme.control)
+            }
             NumberRow(title: engine.t("点击前延迟", "Delay before click"), value: $engine.plan.defaultDelay, unit: "ms", range: ClickPoint.delayRange, workspace: engine)
                 .focused($editingDelay)
             NumberRow(title: engine.t("按住时长", "Hold duration"), value: $engine.plan.defaultHold, unit: "ms", range: ClickPoint.holdRange, workspace: engine)
-            if engine.plan.isValid {
-                let speed = 1000 / (engine.plan.defaultDelay + engine.plan.defaultHold)
-                let estimate = speed.formatted(.number.precision(.significantDigits(1...3)))
-                Text(engine.t("默认单击约每秒 \(estimate) 次", "Default single click ≈ \(estimate) actions/s"))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             if !engine.followsPointer {
-                DisclosureGroup(engine.t("高级设置", "Advanced")) {
-                    NumberRow(title: engine.t("位置随机半径", "Position radius"), value: $engine.plan.defaultRadius, unit: "pt", range: ClickPoint.radiusRange, workspace: engine)
-                }
+                NumberRow(title: engine.t("位置随机半径", "Position radius"), value: $engine.plan.defaultRadius,
+                          unit: "pt", range: ClickPoint.radiusRange, workspace: engine)
             }
             Divider()
-            HStack {
-                Picker(engine.t("结束条件", "Stop after"), selection: Binding(
-                    get: { engine.plan.stopCondition }, set: engine.setStopCondition
-                )) {
-                    Text(engine.t("持续循环", "Until stopped")).tag(ClickPlan.StopCondition.continuous)
-                    Text(engine.t("指定轮数", "Cycles")).tag(ClickPlan.StopCondition.cycles)
-                    Text(engine.t("指定时长", "Duration")).tag(ClickPlan.StopCondition.duration)
-                }
+            HStack(spacing: 6) {
+                ChoiceMenu(title: engine.t("结束条件", "Stop after"),
+                           selection: Binding(get: { engine.plan.stopCondition }, set: engine.setStopCondition),
+                           choices: [(.continuous, engine.t("持续循环", "Until stopped")),
+                                     (.cycles, engine.t("指定轮数", "Cycles")),
+                                     (.duration, engine.t("指定时长", "Duration"))])
                 if engine.plan.duration != nil {
                     ValidatedNumber(engine: engine, title: engine.t("时长", "Duration"),
                                     value: Binding(get: { engine.plan.duration ?? 300 }, set: { engine.plan.duration = $0 }),
                                     range: ClickPlan.durationRange, format: IntegerFormatStyle<Int>.number.grouping(.never))
-                        .frame(width: 76)
-                    Text(engine.t("秒", "sec"))
+                    Text(engine.t("秒", "sec")).font(.system(size: 12)).foregroundStyle(ClickerTheme.muted).frame(width: 24, alignment: .leading)
                 } else if engine.plan.cycles != 0 {
                     ValidatedNumber(engine: engine, title: engine.t("轮数", "Cycles"), value: $engine.plan.cycles,
                                     range: ClickPlan.fixedCyclesRange, format: IntegerFormatStyle<Int>.number.grouping(.never))
-                        .frame(width: 86)
+                    Text(engine.t("轮", "×")).font(.system(size: 12)).foregroundStyle(ClickerTheme.muted).frame(width: 24, alignment: .leading)
                 }
             }
             if engine.plan.duration != nil {
                 HStack {
+                    Text(engine.t("常用时长", "Presets"))
+                    Spacer()
                     ForEach([1, 5, 10], id: \.self) { minutes in
                         Button(engine.t("\(minutes) 分钟", "\(minutes) min")) {
                             engine.commitField?()
                             engine.plan.duration = minutes * 60
-                        }
+                        }.buttonStyle(ClickButtonStyle(.outline, height: 28))
                     }
                 }
             }
             if !engine.followsPointer {
-                Button(engine.t("应用到现有 \(engine.plan.points.count) 个位置…", "Apply to existing targets (\(engine.plan.points.count))…")) { confirm = true }
-                    .disabled(!engine.plan.isValid)
-                    .alert(engine.t("让所有位置跟随全局延迟、按住时长和半径？", "Link delay, hold and radius for all targets to global settings?"), isPresented: $confirm) {
-                        Button(engine.t("取消", "Cancel"), role: .cancel) {}
-                        Button(engine.t("应用", "Apply")) { engine.applyDefaults() }
-                    }
+                HStack {
+                    Text(engine.t("自定义位置保持独立", "Custom targets stay independent"))
+                        .font(.system(size: 12)).foregroundStyle(ClickerTheme.muted)
+                    Spacer()
+                    Button(engine.t("应用到所有位置…", "Apply to all…")) { confirm = true }
+                        .buttonStyle(ClickButtonStyle(.link)).disabled(!engine.plan.isValid)
+                        .alert(engine.t("覆盖所有位置的参数？", "Overwrite all target settings?"), isPresented: $confirm) {
+                            Button(engine.t("取消", "Cancel"), role: .cancel) {}
+                            Button(engine.t("应用到全部", "Apply to all")) { engine.applyDefaults() }
+                        } message: { Text(overwriteMessage) }
+                }.frame(minHeight: 28)
             }
-        }.font(.body).padding(16).background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
+        }.font(.body).padding(16).clickPanel()
             .disabled(engine.running)
     }
 }

@@ -56,68 +56,108 @@ struct PreferencesView: View {
             }
             Button(capture == target ? engine.t("请按下快捷键…", "Press shortcut…") : (target ? engine.captureKey : engine.runKey).value) {
                 if capture == target { error = nil; stopRecording() } else { record(target) }
-            }.accessibilityLabel(title)
+            }.buttonStyle(ClickButtonStyle(.outline)).accessibilityLabel(title)
             Button { stopRecording(); update(target ? .capture : .run, target) } label: {
                 Label(engine.t("恢复默认", "Restore default"), systemImage: "arrow.counterclockwise").labelStyle(.iconOnly)
-            }.help(engine.t("恢复默认", "Restore default"))
+            }.buttonStyle(ClickButtonStyle(.ghost)).help(engine.t("恢复默认", "Restore default"))
         }.disabled(engine.running)
     }
 
+    private func appearanceButton(_ mode: AppearanceMode, _ title: String) -> some View {
+        let selected = engine.appearance == mode
+        return Button { engine.appearance = mode } label: {
+            Text(title).frame(minWidth: 52)
+        }.buttonStyle(ClickButtonStyle(selected ? .segment : .ghost, height: 28))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @Environment(\.dismiss) private var dismiss
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 14, weight: .semibold))
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).clickPanel()
+        }
+    }
+
     var body: some View {
-        Form {
-            Section(engine.t("通用", "General")) {
-                Picker(engine.t("外观", "Appearance"), selection: $engine.appearance) {
-                    Text(engine.t("跟随系统", "System")).tag(AppearanceMode.system)
-                    Text(engine.t("浅色", "Light")).tag(AppearanceMode.light)
-                    Text(engine.t("深色", "Dark")).tag(AppearanceMode.dark)
-                }.pickerStyle(.segmented)
-                Picker(engine.t("语言", "Language"), selection: $engine.language) {
-                    Text(engine.t("跟随系统", "System default")).tag(AppLanguage.system)
-                    Text("简体中文").tag(AppLanguage.zh)
-                    Text("English").tag(AppLanguage.en)
-                }
-            }
-            Section(engine.t("快捷键", "Shortcuts")) {
-                shortcutRow(engine.t("开始 / 暂停", "Start / pause"), capture: false)
-                shortcutRow(engine.t("在指针处添加位置", "Add at pointer"), capture: true)
-                if let error { Text(error).foregroundStyle(.orange) }
-                if capture != nil { Text(Shortcut.modifiers.joined(separator: "   ") + "   ·   Esc " + engine.t("取消", "Cancel")).font(.caption) }
-                Toggle(engine.t("按住快捷键运行，松开暂停", "Hold shortcut to run, release to pause"), isOn: $engine.holdToRun).disabled(engine.running)
-                LabeledContent(engine.t("停止当前执行", "Stop current run"), value: engine.running && !engine.globalEscapeAvailable
-                    ? engine.t("Esc 不可用", "Esc unavailable") : engine.t("运行时按 Esc", "Esc while running"))
-            }
-            Section(engine.t("运行保护", "Run safeguards")) {
-                Picker(engine.t("按钮启动倒计时", "Button countdown"), selection: $engine.startDelay) {
-                    Text(engine.t("默认（仅跟随鼠标 3 秒）", "Default (3s for pointer only)")).tag(-1)
-                    Text(engine.t("关闭", "Off")).tag(0)
-                    ForEach([1, 3, 5], id: \.self) { seconds in Text("\(seconds) s").tag(seconds) }
-                }
-                Toggle(engine.t("固定位置运行时，移动鼠标暂停", "Pause fixed targets on pointer movement"), isOn: $engine.pauseOnMove)
-            }.disabled(engine.running)
-            Section(engine.t("权限", "Permissions")) {
-                HStack {
-                    Label(engine.t("辅助功能", "Accessibility"), systemImage: "hand.raised")
-                    Spacer()
-                    Label(engine.trusted ? engine.t("已授权", "Allowed") : engine.t("未授权", "Not allowed"), systemImage: engine.trusted ? "checkmark.circle.fill" : "exclamationmark.circle").foregroundStyle(engine.trusted ? ClickerTheme.accent : .secondary)
-                    Button(engine.t("系统设置", "System Settings")) { engine.requestPermission() }
-                }
-                InstallationHelp(engine: engine)
-            }
-            Section(engine.t("关于", "About")) {
-                HStack {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 32, height: 32)
-                    Text(engine.appName)
-                    Spacer()
-                    Text(version).foregroundStyle(.secondary)
-                }
-                Link(destination: URL(string: "https://github.com/oyjt/auto-clicker/releases")!) {
-                    HStack(spacing: 4) {
-                        Text(engine.t("在 GitHub 查看版本", "Releases on GitHub"))
-                        Image(systemName: "arrow.up.right").font(.caption)
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    section(engine.t("通用", "General")) {
+                        HStack {
+                            Text(engine.t("外观", "Appearance"))
+                            Spacer()
+                            HStack(spacing: 2) {
+                                appearanceButton(.system, engine.t("跟随系统", "System"))
+                                appearanceButton(.light, engine.t("浅色", "Light"))
+                                appearanceButton(.dark, engine.t("深色", "Dark"))
+                            }.padding(2).background(ClickerTheme.subtle, in: ClickerTheme.control)
+                        }.frame(minHeight: 46)
+                        Divider()
+                        ChoiceMenu(title: engine.t("语言", "Language"), selection: $engine.language,
+                                   choices: [(.system, engine.t("跟随系统", "System default")), (.zh, "简体中文"), (.en, "English")]).frame(minHeight: 46)
                     }
-                }
+                    section(engine.t("快捷键", "Shortcuts")) {
+                        shortcutRow(engine.t("开始 / 暂停", "Start / pause"), capture: false).frame(minHeight: 46)
+                        Divider()
+                        shortcutRow(engine.t("在指针处添加位置", "Add at pointer"), capture: true).frame(minHeight: 46)
+                        Divider()
+                        if let error { Text(error).foregroundStyle(ClickerTheme.warning).padding(.vertical, 6) }
+                        if capture != nil { Text(Shortcut.modifiers.joined(separator: "   ") + "   ·   Esc " + engine.t("取消", "Cancel")).font(.caption) }
+                        SwitchRow(title: engine.t("按住快捷键运行，松开暂停", "Hold shortcut to run, release to pause"), value: $engine.holdToRun).disabled(engine.running).frame(minHeight: 46)
+                        Divider()
+                        HStack {
+                            Text(engine.t("停止当前执行", "Stop current run"))
+                            Spacer()
+                            Text(engine.running && !engine.globalEscapeAvailable
+                                ? engine.t("Esc 不可用", "Esc unavailable") : engine.t("运行时按 Esc", "Esc while running")).foregroundStyle(ClickerTheme.muted)
+                        }.frame(minHeight: 46)
+                    }
+                    section(engine.t("运行保护", "Run safeguards")) {
+                        ChoiceMenu(title: engine.t("按钮启动倒计时", "Button countdown"), selection: $engine.startDelay,
+                                   choices: [(-1, engine.t("默认（仅跟随鼠标 3 秒）", "Default (pointer only, 3s)")),
+                                             (0, engine.t("关闭", "Off")), (1, "1 s"), (3, "3 s"), (5, "5 s")]).frame(minHeight: 46)
+                        Divider()
+                        SwitchRow(title: engine.t("固定位置运行时，移动鼠标暂停", "Pause fixed targets on pointer movement"), value: $engine.pauseOnMove).frame(minHeight: 46)
+                    }.disabled(engine.running)
+                    section(engine.t("权限", "Permissions")) {
+                        HStack {
+                            Label(engine.t("辅助功能", "Accessibility"), systemImage: "hand.raised")
+                            Spacer()
+                            Label(engine.trusted ? engine.t("已授权", "Allowed") : engine.t("未授权", "Not allowed"), systemImage: engine.trusted ? "checkmark.circle.fill" : "exclamationmark.circle").foregroundStyle(engine.trusted ? ClickerTheme.accent : .secondary)
+                            Button(engine.t("系统设置", "System Settings")) { engine.requestPermission() }.buttonStyle(ClickButtonStyle(.outline, height: 28))
+                        }.frame(minHeight: 46)
+                        Divider()
+                        InstallationHelp(engine: engine).padding(.vertical, 10)
+                    }
+                    section(engine.t("关于", "About")) {
+                        HStack {
+                            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 32, height: 32)
+                            Text(engine.appName)
+                            Spacer()
+                            Text(version).foregroundStyle(.secondary)
+                        }.frame(minHeight: 46)
+                        Divider()
+                        Link(destination: URL(string: "https://github.com/oyjt/auto-clicker/releases")!) {
+                            HStack(spacing: 4) {
+                                Text(engine.t("在 GitHub 查看版本", "Releases on GitHub"))
+                                Image(systemName: "arrow.up.right").font(.caption)
+                            }.foregroundStyle(ClickerTheme.accent)
+                        }.frame(minHeight: 46)
+                    }
+                }.padding(20)
             }
-        }.formStyle(.grouped).tint(ClickerTheme.accent).frame(minWidth: 460, minHeight: 440)
+            Divider()
+            HStack {
+                Text(engine.t("更改自动保存", "Changes save automatically")).foregroundStyle(ClickerTheme.muted)
+                Spacer()
+                Button(engine.t("完成", "Done")) { stopRecording(); dismiss() }
+                    .buttonStyle(ClickButtonStyle(.primary))
+            }.padding(.horizontal, 20).padding(.vertical, 14)
+        }.background(ClickerTheme.canvas).tint(ClickerTheme.accent).frame(minWidth: 460, minHeight: 440)
             .background(PermissionWindow(engine: engine))
             .onDisappear { stopRecording() }
             .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
@@ -128,23 +168,54 @@ struct PreferencesView: View {
 
 struct InstallationHelp: View {
     let engine: ClickEngine
-    private let app = Bundle.main.bundleURL
+    var troubleshooting = false
+    var app = Bundle.main.bundleURL
     @State private var copies: [URL] = []
     @State private var showInstallHint = false
+    @State private var showCopies = false
+
+    private func path(_ url: URL) -> some View {
+        Text(verbatim: url.path)
+            .font(.system(size: 12, design: .monospaced))
+            .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
             if showInstallHint {
-                Text(engine.t("请先将应用复制到「应用程序」，再从那里启动并授权。", "Copy to Applications, then launch and authorize that copy.")).foregroundStyle(.orange)
+                Text(engine.t("请先将应用复制到「应用程序」，再从那里启动并授权。", "Copy to Applications, then launch and authorize that copy."))
+                    .foregroundStyle(ClickerTheme.warning)
             }
-            if !copies.isEmpty {
-                Text(engine.t("发现其他副本，请确认授权的是当前应用。", "Other copies found. Grant access to the running app.")).foregroundStyle(.orange)
-                ForEach(copies, id: \.self) { url in Text(url.path).textSelection(.enabled) }
+            if troubleshooting {
+                Text(engine.t("更新后可能仍保留旧授权。请退出应用，在辅助功能设置中移除旧条目，再添加下方的当前副本。", "An update can leave an old permission entry. Quit the app, remove the old entry in Accessibility settings, then add the copy shown below."))
+                    .foregroundStyle(ClickerTheme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            if troubleshooting || !copies.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(engine.t("当前运行的副本", "Running copy")).fontWeight(.medium)
+                    path(app)
+                }.padding(12).background(ClickerTheme.subtle, in: ClickerTheme.control)
             }
             Button(engine.t("在访达中显示当前副本", "Reveal running app in Finder")) {
                 NSWorkspace.shared.activateFileViewerSelecting([app])
+            }.buttonStyle(ClickButtonStyle(.outline))
+            if !copies.isEmpty {
+                Button { showCopies.toggle() } label: {
+                    HStack {
+                        Image(systemName: "exclamationmark.triangle")
+                        Text(engine.t("另有 \(copies.count) 个副本，请核对授权对象", "Other copies (\(copies.count)) · Check which copy has access"))
+                        Spacer()
+                        Image(systemName: showCopies ? "chevron.up" : "chevron.down").frame(width: 14)
+                    }.foregroundStyle(ClickerTheme.warning)
+                        .frame(maxWidth: .infinity, minHeight: 32).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .accessibilityValue(showCopies ? engine.t("已展开", "Expanded") : engine.t("已折叠", "Collapsed"))
+                if showCopies {
+                    ForEach(copies, id: \.self) { url in path(url).foregroundStyle(ClickerTheme.muted) }
+                }
             }
-        }.font(.caption)
+        }.font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading)
         .onAppear(perform: refresh)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
     }

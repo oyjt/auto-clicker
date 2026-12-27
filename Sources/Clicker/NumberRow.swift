@@ -2,7 +2,29 @@ import AppKit
 import SwiftUI
 import ClickerCore
 
-struct ValidatedNumber<Value: Comparable, Format: ParseableFormatStyle>: View where Format.FormatInput == Value, Format.FormatOutput == String {
+func parseFieldNumber<Value: Comparable & LosslessStringConvertible>(
+    _ text: String, range: ClosedRange<Value>
+) -> Value? {
+    let parts = text.components(separatedBy: Locale.current.decimalSeparator ?? ".")
+    guard parts.count == 1 || (Value.self == Double.self && parts.count == 2 && parts[1].count <= 2)
+    else { return nil }
+
+    // Normalize localized digits before using Swift's overflow-safe numeric initializers.
+    var normalized = ""
+    for part in parts {
+        guard !part.isEmpty else { return nil }
+        if !normalized.isEmpty { normalized.append(".") }
+        for scalar in part.unicodeScalars {
+            guard scalar.properties.numericType == .decimal,
+                  let digit = scalar.properties.numericValue else { return nil }
+            normalized.append(String(Int(digit)))
+        }
+    }
+    guard let number = Value(normalized), range.contains(number) else { return nil }
+    return number
+}
+
+struct ValidatedNumber<Value: Comparable & LosslessStringConvertible, Format: FormatStyle>: View where Format.FormatInput == Value, Format.FormatOutput == String {
     let engine: ClickEngine
     let title: String
     @Binding var value: Value
@@ -13,12 +35,7 @@ struct ValidatedNumber<Value: Comparable, Format: ParseableFormatStyle>: View wh
 
     private var parsed: Value? {
         guard let draft else { return value }
-        let separator = Locale.current.decimalSeparator ?? "."
-        let parts = draft.components(separatedBy: separator)
-        guard parts.count == 1 || (Value.self == Double.self && parts.count == 2 && parts[1].count <= 2),
-              parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }),
-              let number = try? format.parseStrategy.parse(draft), range.contains(number) else { return nil }
-        return number
+        return parseFieldNumber(draft, range: range)
     }
 
     @MainActor private func commit() {
@@ -33,7 +50,7 @@ struct ValidatedNumber<Value: Comparable, Format: ParseableFormatStyle>: View wh
             draft = text
             engine.commitField = { commit() }
         }))
-            .labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
+            .labelsHidden().numberField(invalid: parsed == nil, focused: focused)
             .focused($focused)
             .foregroundStyle(parsed == nil ? Color.red : Color.primary)
             .help(format.format(range.lowerBound) + " – " + format.format(range.upperBound))
@@ -53,21 +70,15 @@ struct NumberRow: View {
     @Binding var value: Double
     let unit: String
     let range: ClosedRange<Double>
-    var workspace: ClickEngine? = nil
+    let workspace: ClickEngine
+
     var body: some View {
-        HStack {
-            Text(title); Spacer()
-            if let workspace {
-                ValidatedNumber(engine: workspace, title: title, value: $value, range: range,
-                                format: FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.fractionLength(0...2)))
-                    .frame(width: 95)
-            } else {
-                TextField("", value: $value, format: .number.grouping(.never).precision(.fractionLength(0...2)))
-                    .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width: 95)
-                    .foregroundStyle(value.isFinite && range.contains(value) ? Color.primary : Color.red)
-                    .accessibilityLabel(title)
-            }
-            Text(unit).foregroundStyle(.secondary).frame(width: 24, alignment: .leading)
+        HStack(spacing: 6) {
+            Text(title)
+            Spacer()
+            ValidatedNumber(engine: workspace, title: title, value: $value, range: range,
+                            format: FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.fractionLength(0...2)))
+            Text(unit).font(.system(size: 12)).foregroundStyle(ClickerTheme.muted).frame(width: 24, alignment: .leading)
         }
     }
 }

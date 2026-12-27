@@ -17,7 +17,7 @@ struct AutoClickerApp: App {
                     engine.deletePoint()
                 }
         }
-        .defaultSize(width: 500, height: 554)
+        .defaultSize(width: 520, height: 620)
         .windowToolbarStyle(.unified)
         .commands {
             CommandGroup(replacing: .newItem) {}
@@ -42,7 +42,7 @@ struct AutoClickerApp: App {
         }
         Window(engine.t("应用设置", "Settings"), id: "preferences") {
             PreferencesView(engine: engine)
-        }.defaultSize(width: 500, height: 720)
+        }.defaultSize(width: 500, height: 600)
     }
 }
 

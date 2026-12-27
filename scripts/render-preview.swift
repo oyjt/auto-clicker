@@ -25,12 +25,20 @@ struct Preview {
         if let icon = NSImage(contentsOfFile: "Resources/AppIcon.png") { NSApp.applicationIconImage = icon }
         for (name, page, appearance, language) in [
             ("permission-light-zh", "workspace", AppearanceMode.light, AppLanguage.zh),
+            ("permission-help-zh", "workspace", .light, .zh),
+            ("permission-help-en", "workspace", .dark, .en),
             ("permission-dark-en", "workspace", .dark, .en),
             ("timing-dark-en", "timing", .dark, .en),
             ("pointer-dark-en", "workspace", AppearanceMode.dark, AppLanguage.en),
             ("pointer-light-zh", "workspace", .light, .zh),
+            ("workspace-retry-zh", "workspace", .light, .zh),
+            ("workspace-retry-en", "workspace", .dark, .en),
             ("workspace-light-zh", "workspace", AppearanceMode.light, AppLanguage.zh),
+            ("workspace-off-zh", "workspace", .light, .zh),
+            ("workspace-missing-en", "workspace", .dark, .en),
+            ("workspace-narrow-en", "narrow", .light, .en),
             ("workspace-dark-en", "workspace", .dark, .en),
+            ("workspace-running-en", "workspace", .dark, .en),
             ("workspace-paused-dark-zh", "workspace", .dark, .zh),
             ("workspace-paused-zh", "workspace", .light, .zh),
             ("settings-dark-en", "settings", .dark, .en),
@@ -41,7 +49,13 @@ struct Preview {
             engine.trusted = !name.contains("permission"); engine.appearance = appearance; engine.language = language
             engine.followsPointer = name.hasPrefix("pointer")
             engine.displays = [Display(id: "preview", frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))]
-            engine.globalEscapeAvailable = true
+            engine.holdToRun = name.hasPrefix("pointer-") || page == "narrow"
+            engine.runKeyAvailable = !name.contains("retry")
+            engine.globalEscapeAvailable = engine.runKeyAvailable
+            if !engine.runKeyAvailable {
+                precondition(!engine.prepareSafeguards())
+                engine.message = nil
+            }
             engine.plan.duration = page == "timing" ? 300 : nil
             engine.plan.points = [ClickPoint(x: 1466, y: 436)]
             engine.selection = engine.plan.points[0].id
@@ -50,19 +64,40 @@ struct Preview {
                 second.kind = .double
                 second.inheritsDefaults = false
                 second.delay = 100
+                second.repetitions = 2
                 engine.plan.points.append(second)
+                var third = ClickPoint(x: 630, y: 448)
+                third.kind = .right
+                engine.plan.points.append(third)
+                if page == "narrow" {
+                    engine.plan.points.append(ClickPoint(x: 128, y: 266))
+                    engine.plan.points.append(ClickPoint(x: 736, y: 188))
+                }
             }
             for index in engine.plan.points.indices {
                 var point = engine.plan.points[index]
                 precondition(engine.bindDisplay(&point))
+                point.disabled = name.contains("-off-")
+                if name.contains("missing") && index == 1 { point.displayID = "disconnected" }
                 engine.plan.points[index] = point
             }
-            engine.phase = name.contains("paused") ? .paused : .ready
-            engine.enabled = engine.paused
+            engine.plan.defaultDelay = name == "timing-dark-en" ? 3600000 : 90
+            engine.plan.cycles = name == "timing-dark-en" ? 1000000 : 0
+            if engine.plan.cycles != 0 { engine.plan.duration = nil }
+            engine.phase = name.contains("running") ? .clicking : name.contains("paused") ? .paused : .ready
+            engine.enabled = engine.paused || engine.running
             engine.completedClicks = engine.paused ? 12 : 0
             engine.completedCycles = engine.paused ? 6 : 0
-            let view = NSHostingView(rootView: page == "settings" ? AnyView(PreferencesView(engine: engine, version: Bundle(path: "build/自动点击器.app")?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")) : AnyView(MainView(engine: engine, expanded: page == "timing")))
-            view.frame = CGRect(x: 0, y: 0, width: 500, height: page == "workspace" ? 554 : (page == "settings" ? 800 : 940))
+            let view = NSHostingView(rootView: page == "settings" ? AnyView(PreferencesView(engine: engine, version: Bundle(path: "build/自动点击器.app")?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")) : AnyView(MainView(engine: engine, expanded: page == "timing", help: name.contains("permission-help"),
+                installationURL: URL(fileURLWithPath: "/Applications/自动点击器.app"))))
+            let size: CGSize
+            switch page {
+            case "narrow": size = CGSize(width: 470, height: 440)
+            case "settings": size = CGSize(width: 500, height: 600)
+            case "timing": size = CGSize(width: 520, height: 820)
+            default: size = CGSize(width: 520, height: 620)
+            }
+            view.frame = CGRect(origin: .zero, size: size)
             let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
             window.contentView = view
             window.appearance = NSApp.appearance
@@ -73,27 +108,52 @@ struct Preview {
             try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name + ".png"))
             window.orderOut(nil)
         }
+        engine.enabled = false
         engine.plan.duration = nil
         engine.followsPointer = false
         engine.language = .zh
+        // Reuse the actual panel across modes. A new host for each case hides stale-width bugs.
+        let controller = OverlayController(engine: engine, defaults: previewDefaults)
         for (name, running, paused, appearance) in [
+            ("toolbar-pointer-en", false, false, .dark),
+            ("toolbar-pointer", false, false, AppearanceMode.light),
+            ("toolbar-pointer-paused", false, true, .dark),
             ("toolbar-ready", false, false, AppearanceMode.light),
             ("toolbar-running", true, false, .light),
             ("toolbar-paused", false, true, .light),
-            ("toolbar-dark", true, false, .dark)
+            ("toolbar-dark", true, false, .dark),
+            ("toolbar-pointer-return", false, false, .light),
+            ("toolbar-fixed-return", false, false, .light)
         ] {
+            engine.followsPointer = name.hasPrefix("toolbar-pointer")
             engine.language = appearance == .dark ? .en : .zh
             engine.completedClicks = running || paused ? 1286 : 0
             engine.appearance = appearance
             engine.phase = running ? .clicking : paused ? .paused : .ready
-            let controller = OverlayController(engine: engine)
-            let toolbar = NSHostingView(rootView: FloatingControls(engine: engine, controller: controller))
-            toolbar.frame = CGRect(origin: .zero, size: ToolbarLayout.size)
-            let panel = FloatingPanel(size: toolbar.frame.size)
-            panel.contentView = toolbar
+            let panel = controller.toolbarPanel()
+            let toolbar = panel.contentView!
+            controller.refresh()
             panel.appearance = NSApp.appearance
             toolbar.layoutSubtreeIfNeeded()
-            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            let reference = NSHostingView(rootView: FloatingControls(engine: engine, controller: controller))
+            let expected = ceil(reference.fittingSize.width)
+            print("\(name): panel \(panel.frame.width), content \(toolbar.bounds.width), expected \(expected)")
+            guard toolbar.bounds.size == CGSize(width: expected, height: 52), panel.frame.size == toolbar.bounds.size else {
+                throw NSError(domain: "Preview", code: 1, userInfo: [NSLocalizedDescriptionKey: "Clipped toolbar: \(name)"])
+            }
+            if name == "toolbar-pointer-return", let screen = NSScreen.main?.visibleFrame {
+                panel.setFrameOrigin(CGPoint(x: screen.maxX - expected, y: screen.midY))
+                controller.rememberPosition()
+            }
+            if name == "toolbar-fixed-return", let screen = NSScreen.main?.visibleFrame {
+                let restored = OverlayController(engine: engine, defaults: previewDefaults)
+                for frame in [panel.frame, restored.toolbarPanel().frame] {
+                    precondition(abs(frame.maxX - screen.maxX) <= 1 && abs(frame.minY - screen.midY) <= 1,
+                                 "Toolbar moved away from the saved screen edge")
+                }
+            }
+            if name.hasSuffix("-return") { continue }
             let image = toolbar.bitmapImageRepForCachingDisplay(in: toolbar.bounds)!
             toolbar.cacheDisplay(in: toolbar.bounds, to: image)
             try image.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name + ".png"))
@@ -104,18 +164,29 @@ struct Preview {
                 try targetImage.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(running ? "target-running.png" : "target-ready.png"))
             }
         }
-        engine.language = .zh
-        engine.phase = .ready
-        engine.appearance = .light
-        let point = engine.plan.points[0]
-        let editor = NSHostingView(rootView: PointEditor(engine: engine, draft: PointDraft(point), close: {}))
-        editor.frame = CGRect(x: 0, y: 0, width: 440, height: 440)
-        let window = NSWindow(contentRect: editor.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = editor
-        editor.layoutSubtreeIfNeeded()
-        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        let rep = editor.bitmapImageRepForCachingDisplay(in: editor.bounds)!
-        editor.cacheDisplay(in: editor.bounds, to: rep)
-        try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent("point-editor.png"))
+        for (name, appearance, language) in [
+            ("point-editor", AppearanceMode.light, AppLanguage.zh),
+            ("point-editor-dark-en", .dark, .en),
+            ("point-editor-advanced", .dark, .zh),
+            ("point-editor-invalid", .light, .en)
+        ] {
+            engine.language = language
+            engine.phase = .ready
+            engine.appearance = appearance
+            let point = engine.plan.points[0]
+            let draft = PointDraft(point)
+            if name.contains("invalid") { draft.repetitionText = "100001" }
+            let editor = NSHostingView(rootView: PointEditor(engine: engine, draft: draft, close: {},
+                                                            tab: name.contains("advanced") ? 1 : 0))
+            editor.frame = CGRect(x: 0, y: 0, width: 440, height: 460)
+            let window = NSWindow(contentRect: editor.frame, styleMask: [.titled], backing: .buffered, defer: false)
+            window.appearance = NSApp.appearance
+            window.contentView = editor
+            editor.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            let rep = editor.bitmapImageRepForCachingDisplay(in: editor.bounds)!
+            editor.cacheDisplay(in: editor.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name + ".png"))
+        }
     }
 }

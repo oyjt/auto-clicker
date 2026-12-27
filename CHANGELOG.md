@@ -6,6 +6,22 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
+### 改进
+
+- 工作台固定显示运行状态和操作按钮，滚动位置列表时也能暂停或停止。标题栏可开关操作栏和打开设置。
+- 悬浮操作栏随模式、语言和运行状态调整宽度，修复切回固定位置时两端被裁切的问题。靠近屏幕边缘时优先保留原位置。
+- 权限帮助支持整行展开，标出当前运行的应用副本。位置编辑器保留无效输入并提示修正，定时结束后显示实际用时。
+- 按住运行时显示对应提示。暂停快捷键和 Esc 冲突解除后，可在工作台重新检测，无需重启。
+
+### Changes
+
+- Kept run controls visible while scrolling. Moved settings and toolbar controls to the title bar and added quick actions for disabled targets and unavailable displays.
+- Sized the toolbar to its contents across modes and languages. Fixed clipped controls and kept the toolbar on its display near screen edges.
+- Made the entire permission help row clickable and identified the running app copy. Invalid target inputs stay visible for correction. Completed timers show elapsed time.
+- Added hold-to-run hints and a way to recheck stop shortcuts without restarting or losing paused progress.
+
 ## [1.4.0] - 2026-12-27
 
 **升级提示** 从 v1.3.0 升级后，请在工作台核对标为「待确认」的坐标，逐个点击「确认位置」或停用对应位置，再启动固定位置点击。

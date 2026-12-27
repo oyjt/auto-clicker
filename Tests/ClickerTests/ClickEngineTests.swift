@@ -279,7 +279,34 @@ extension ClickEngineTests {
         engine.completedClicks = 500
         engine.runKeyAvailable = false
         XCTAssertFalse(engine.prepareSafeguards())
+        XCTAssertTrue(engine.stopKeysFailed)
+        engine.registerKey = { _, _ in false }
+        engine.retryStopKeys()
+        XCTAssertTrue(engine.stopKeysFailed)
+        engine.setEscapeEnabled = { [weak engine] enabled in engine?.globalEscapeAvailable = enabled }
+        engine.retryStopKeys()
+        XCTAssertFalse(engine.globalEscapeAvailable)
+        XCTAssertFalse(engine.stopKeysFailed)
+        engine.setEscapeEnabled = nil
+        XCTAssertFalse(engine.prepareSafeguards())
+        engine.registerKey = { _, _ in true }
+        engine.retryStopKeys()
+        XCTAssertTrue(engine.runKeyAvailable)
+        XCTAssertFalse(engine.stopKeysFailed)
         XCTAssertTrue(engine.paused)
         XCTAssertEqual(engine.completedClicks, 500)
+    }
+
+    @MainActor
+    func testFinishedTimerShowsElapsedInsteadOfRemaining() {
+        let suite = "ClickerTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        engine.plan.duration = 300
+        engine.phase = .paused
+        XCTAssertEqual(engine.clockText, "00:05:00")
+        engine.phase = .finished
+        XCTAssertEqual(engine.clockText, "00:00:00")
     }
 }

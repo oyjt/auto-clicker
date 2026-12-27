@@ -37,7 +37,7 @@ If you trust the download, follow [Apple's instructions for opening the app](htt
 
 ## Get started
 
-1. Select **Show controls** in the workspace.
+1. Select **Show controls** in the workspace title bar.
 2. Drag the numbered target to where you want to click. Hold it for 0.55 seconds,
    double-click or right-click to edit its settings. You can also double-click the corresponding row or select its pencil icon.
 3. Hover over a row to highlight its marker. Use `+` to add targets, then select **Start** on the toolbar.
@@ -61,7 +61,7 @@ Choose **Fixed targets** to run the numbered sequence or **Follow pointer** to l
 - If settings cannot be read, saving and clicking stay disabled. **Back up and reset** saves a local backup of the original data before storing the current settings.
 - Duration and cycles remember their last valid values separately. Failed safeguard checks preserve paused progress.
 - Under **Default click settings → Stop after**, select a duration of 1–86,400 seconds. Countdown and pauses do not count.
-- In **Settings → Run safeguards**, choose a button countdown or pause fixed targets on pointer movement. If Esc is unavailable, pause with the run shortcut.
+- In **Settings → Run safeguards**, choose a button countdown or pause fixed targets on pointer movement. If Esc is unavailable, pause with the run shortcut. If both shortcuts are unavailable, resolve the conflict and select **Check again** in the workspace. This does not start clicking.
 - If a display identity, origin or size changes, restore the layout, disable affected targets or use **Move here** and reposition them before starting.
 - For Accessibility issues, use **Reveal running app in Finder** in Settings to check which copy to authorize. Copy the app to Applications before launching.
 
@@ -82,7 +82,7 @@ Use the keyboard to pause if automated mouse movement makes the toolbar hard to 
 
 ## Customize clicks
 
-Click a row or marker to select it. Drag the leading grip to reorder targets. Right-click to disable, enable or move a target. Disabled targets keep their number and coordinates but hide their marker and skip playback. In the workspace, Delete removes the selected target and ⌘Z restores a deletion from this session outside text fields.
+Click a row or marker to select it. Drag the leading grip to reorder targets. Right-click to disable, enable or move a target. Select **Enable** on a disabled row to turn it back on. Disabled targets keep their number and coordinates but hide their marker and skip playback. In the workspace, Delete removes the selected target and ⌘Z restores a deletion from this session outside text fields.
 
 New targets follow global delay, hold duration and radius. Double-click a target to change inheritance. Click type, repetitions and random delay stay independent. Turning off inheritance restores custom values.
 

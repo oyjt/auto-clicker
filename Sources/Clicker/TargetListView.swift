@@ -17,9 +17,10 @@ struct TargetListView: View {
     @State private var dropTarget: Int?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(engine.t("点击位置", "Targets")).font(.headline)
+                Text(engine.t("点击位置", "Targets")).font(.system(size: 14, weight: .semibold))
+                Text(String(engine.plan.points.count)).foregroundStyle(ClickerTheme.muted).monospacedDigit()
                 if engine.canUndoDelete {
                     Button { engine.undoDelete() } label: { Image(systemName: "arrow.uturn.backward") }
                         .help(engine.t("撤销删除位置 (⌘Z)", "Undo delete (⌘Z)"))
@@ -27,20 +28,17 @@ struct TargetListView: View {
                 }
                 Spacer()
                 Button { engine.addPoint() } label: { Label(engine.t("添加位置", "Add target"), systemImage: "plus") }
+                    .buttonStyle(ClickButtonStyle(.outline))
                     .disabled(!engine.canAddPoint)
             }
-            if engine.activeCount == 0 {
-                Text(engine.t("所有位置已停用。右键点击位置即可启用。", "All targets are off. Right-click a target to enable it.")).foregroundStyle(.orange)
-            }
-            VStack(spacing: 0) {
+            VStack(spacing: 8) {
                 ForEach(Array(engine.plan.points.enumerated()), id: \.element.id) { index, point in
-                    if index > 0 { Divider().padding(.leading, 64) }
                     targetRow(engine.plan.resolved(point), number: index + 1)
                         .id(point.id)
                 }
-            }.background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-            Text((engine.captureKeyAvailable ? engine.captureKey.value + engine.t(" 在指针处添加", " to add at pointer") : engine.t("取点快捷键不可用", "Capture shortcut unavailable")) + engine.t(" · 拖动标记定位，双击标记或列表行编辑", " · Drag to move · Double-click a marker or row to edit"))
-                .font(.caption).foregroundStyle(.secondary)
+            }
+            Text((engine.captureKeyAvailable ? engine.captureKey.value + engine.t(" 在指针处添加", " to add at pointer") : engine.t("取点快捷键不可用", "Capture shortcut unavailable")) + engine.t("　·　拖动排序　·　双击编辑", " · Drag to reorder · Double-click to edit"))
+                .font(.system(size: 12)).foregroundStyle(ClickerTheme.muted)
         }
     }
 
@@ -75,46 +73,50 @@ struct TargetListView: View {
     }
 
     private func targetRow(_ point: ClickPoint, number: Int) -> some View {
-        let selected = !engine.running && engine.selection == point.id
+        let selected = !point.disabled && engine.selection == point.id
+        let warning = !point.disabled && engine.unavailable(point)
         return HStack(spacing: 8) {
-            if !engine.running && engine.plan.points.count > 1 {
-                Image(systemName: "line.3.horizontal").foregroundStyle(.secondary)
+            if engine.plan.points.count > 1 {
+                DragGrip().foregroundStyle(ClickerTheme.muted)
                     .frame(width: 18, height: 32).contentShape(Rectangle())
+                    .accessibilityLabel(engine.t("拖动排序", "Drag to reorder"))
                     .help(engine.t("拖动排序", "Drag to reorder"))
-                    .draggable(TargetDrag(id: point.id))
+                    .draggable(TargetDrag(id: point.id)).allowsHitTesting(!engine.running).opacity(engine.running ? 0.45 : 1)
             }
             HStack(spacing: 10) {
                 Text("\(number)").font(.system(size: 15, weight: .medium, design: .rounded))
                     .frame(width: 32, height: 32)
-                    .foregroundStyle(ClickerTheme.accent)
-                    .background(ClickerTheme.green.opacity(engine.running ? 0.20 : 0.09), in: Circle())
+                    .foregroundStyle(warning ? ClickerTheme.warning : ClickerTheme.accent)
+                    .background((warning ? Color.orange : ClickerTheme.green).opacity(engine.running ? 0.20 : 0.09), in: ClickerTheme.control)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
-                        Text(engine.kindName(point.kind)).font(.system(size: 13, weight: .medium))
-                        if engine.canConfirm(point) {
+                        Text(engine.kindName(point.kind)).font(.system(size: 13, weight: .semibold))
+                        if point.disabled {
+                            Text(engine.t("已停用", "Off")).font(.caption).foregroundStyle(ClickerTheme.muted)
+                        } else if engine.canConfirm(point) {
                             Text(engine.t("待确认", "Unverified")).font(.caption).foregroundStyle(.orange)
                         } else if engine.unavailable(point) {
                             Text(engine.t("屏幕不匹配", "Display changed")).font(.caption).foregroundStyle(.orange)
-                        } else if point.disabled {
-                            Text(engine.t("已停用", "Off")).font(.caption).foregroundStyle(.secondary)
                         } else if !point.inheritsDefaults {
-                            Text(engine.t("自定义", "Custom")).font(.caption).foregroundStyle(.secondary)
+                            Text(engine.t("自定义", "Custom")).font(.caption).foregroundStyle(ClickerTheme.muted)
+                                .padding(.horizontal, 5).padding(.vertical, 2)
+                                .background(ClickerTheme.subtle, in: RoundedRectangle(cornerRadius: 4))
                         }
                     }
                     Text(engine.canConfirm(point) ? "X \(Int(point.x)) · Y \(Int(point.y))" : targetSummary(point))
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                        .font(.system(size: 12)).foregroundStyle(ClickerTheme.muted)
                 }
                 Spacer()
-                if engine.canConfirm(point) {
+                if !point.disabled && engine.canConfirm(point) {
                     Button(engine.t("确认位置", "Confirm")) {
                         engine.movePoint(point.id, to: CGPoint(x: point.x, y: point.y))
                         engine.overlays?.refresh()
-                    }.disabled(engine.running)
+                    }.buttonStyle(ClickButtonStyle(.outline, height: 28)).disabled(engine.running)
                     .help(engine.t("在当前屏幕上保留坐标", "Keep coordinates on the current display") + " (\(Int(point.x)), \(Int(point.y)))")
-                } else if engine.unavailable(point) {
-                    Button(engine.t("移至此屏", "Move here")) { engine.relocate(point.id) }.disabled(engine.running)
+                } else if !point.disabled && engine.unavailable(point) {
+                    Button(engine.t("移至此屏", "Move here")) { engine.relocate(point.id) }.buttonStyle(ClickButtonStyle(.outline, height: 28)).disabled(engine.running)
                 } else {
-                    Text(verbatim: "\(Int(point.x)), \(Int(point.y))").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary).monospacedDigit()
+                    Text(verbatim: "\(Int(point.x)), \(Int(point.y))").font(.system(size: 11, design: .monospaced)).foregroundStyle(ClickerTheme.muted).monospacedDigit()
                 }
             }
             .contentShape(Rectangle())
@@ -122,19 +124,25 @@ struct TargetListView: View {
             .onTapGesture(count: 2) { engine.overlays?.edit(point.id) }
             .onTapGesture { if !engine.running { engine.selection = point.id } }
             .accessibilityAddTraits(selected ? .isSelected : [])
-            HStack(spacing: 6) {
-                let edit = engine.t("编辑参数", "Edit target")
-                let remove = engine.t("删除位置", "Remove target")
-                Button { engine.overlays?.edit(point.id) } label: { Image(systemName: "pencil") }
-                    .buttonStyle(TargetActionStyle(color: ClickerTheme.accent))
-                    .help(edit).accessibilityLabel(edit + " \(number)")
-                Button { engine.deletePoint(point.id) } label: { Image(systemName: "trash") }
-                    .buttonStyle(TargetActionStyle(color: .red))
-                    .help(engine.plan.points.count == 1 ? engine.t("至少保留一个位置", "Keep at least one target") : remove).accessibilityLabel(remove + " \(number)")
-                    .disabled(engine.plan.points.count == 1)
-            }.disabled(engine.running)
-        }.padding(.horizontal, 16).padding(.vertical, 14)
-        .background(ClickerTheme.green.opacity(selected ? 0.15 : engine.highlightedPoint == point.id ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 9))
+            if point.disabled {
+                Button(engine.t("启用", "Enable")) { engine.togglePoint(point.id) }
+                    .buttonStyle(ClickButtonStyle(.outline, height: 28)).disabled(engine.running)
+            } else {
+                HStack(spacing: 6) {
+                    let edit = engine.t("编辑参数", "Edit target")
+                    let remove = engine.t("删除位置", "Remove target")
+                    Button { engine.overlays?.edit(point.id) } label: { Image(systemName: "pencil") }
+                        .buttonStyle(TargetActionStyle(color: ClickerTheme.accent))
+                        .help(edit).accessibilityLabel(edit + " \(number)")
+                    Button { engine.deletePoint(point.id) } label: { Image(systemName: "trash") }
+                        .buttonStyle(TargetActionStyle(color: .red))
+                        .help(engine.plan.points.count == 1 ? engine.t("至少保留一个位置", "Keep at least one target") : remove).accessibilityLabel(remove + " \(number)")
+                        .disabled(engine.plan.points.count == 1)
+                }.disabled(engine.running)
+            }
+        }.padding(.horizontal, 12).padding(.vertical, 12).frame(minHeight: 64)
+        .background(ClickerTheme.green.opacity(selected ? 0.07 : engine.highlightedPoint == point.id ? 0.05 : 0), in: ClickerTheme.panel)
+        .clickPanel(selected: selected, highlighted: engine.highlightedPoint == point.id, warning: warning)
         .contentShape(Rectangle())
         .contextMenu {
             if !engine.running {

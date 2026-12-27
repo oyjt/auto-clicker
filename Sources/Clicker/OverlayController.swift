@@ -19,13 +19,21 @@ final class FloatingPanel: NSPanel {
 }
 
 enum ToolbarLayout {
-    static let size = CGSize(width: 312, height: 52)
+    // Saved origins predate content sizing and refer to a 312 pt panel.
+    static let legacyHalfWidth: CGFloat = 156
+    static let height: CGFloat = 52
     static let cornerRadius: CGFloat = 10
 
-    static func origin(saved: [Double]?, screens: [CGRect], preferred: CGRect) -> CGPoint {
+    static func origin(saved: [Double]?, screens: [CGRect], preferred: CGRect, size: CGSize) -> CGPoint {
         if let saved, saved.count == 2, saved.allSatisfy(\.isFinite) {
             let point = CGPoint(x: saved[0], y: saved[1])
-            if screens.contains(where: { $0.contains(CGRect(origin: point, size: size)) }) { return point }
+            let frame = CGRect(origin: point, size: size)
+            if let screen = screens.first(where: {
+                $0.contains(CGPoint(x: frame.midX, y: frame.midY)) &&
+                frame.minY >= $0.minY && frame.maxY <= $0.maxY && size.width <= $0.width
+            }) {
+                return CGPoint(x: max(screen.minX, min(point.x, screen.maxX - size.width)), y: point.y)
+            }
         }
         return CGPoint(x: max(preferred.minX, preferred.midX - size.width / 2),
                        y: max(preferred.minY, preferred.maxY - size.height - 16))
@@ -49,7 +57,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
         return true
     }
 
-    var hasPendingChanges: Bool { isEditingPoint && draft?.point != draft?.original }
+    var hasPendingChanges: Bool { isEditingPoint && draft?.hasChanges == true }
 
     func closeEditorIfDeleting(_ id: UUID) {
         if draft?.point.id == id { editor?.close() }
@@ -58,14 +66,17 @@ final class OverlayController: NSObject, NSWindowDelegate {
     private var confirming = false
     private func confirmChanges() -> Bool {
         guard !confirming else { return false }
-        guard let draft, draft.point != draft.original else { return true }
+        guard let draft, draft.hasChanges else { return true }
         NSApp.activate(ignoringOtherApps: true)
         editor?.makeKeyAndOrderFront(nil)
         confirming = true
         defer { confirming = false }
         let alert = NSAlert()
         alert.messageText = engine.t("保存此位置的修改？", "Save changes to this target?")
-        alert.addButton(withTitle: engine.t("保存", "Save")).isEnabled = draft.point.isValid
+        if engine.paused {
+            alert.informativeText = engine.t("保存修改将重置暂停进度。", "Saving changes will reset paused progress.")
+        }
+        alert.addButton(withTitle: engine.t("保存", "Save")).isEnabled = draft.canSave
         alert.addButton(withTitle: engine.t("取消", "Cancel")).keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: engine.t("放弃修改", "Discard Changes"))
         switch alert.runModal() {
@@ -87,7 +98,7 @@ final class OverlayController: NSObject, NSWindowDelegate {
         guard let control, let screen = control.screen else { showMain(); return false }
         if mainWindow?.isKeyWindow == true { return false }
         let view = NSHostingView(rootView: Text(verbatim: text)
-            .fixedSize(horizontal: false, vertical: true).padding(12).frame(width: ToolbarLayout.size.width)
+            .fixedSize(horizontal: false, vertical: true).padding(12).frame(width: control.frame.width)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10)))
         let panel = FloatingPanel(size: view.fittingSize)
         panel.ignoresMouseEvents = true
@@ -117,38 +128,47 @@ final class OverlayController: NSObject, NSWindowDelegate {
         self.defaults = defaults
     }
 
-    private func availableOrigin(saved: [Double]?) -> CGPoint {
+    private func availableOrigin(saved: [Double]?, size: CGSize) -> CGPoint {
         let screens = NSScreen.screens.map(\.visibleFrame)
         let preferred = NSScreen.main?.visibleFrame ?? screens.first ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        return ToolbarLayout.origin(saved: saved, screens: screens, preferred: preferred)
+        return ToolbarLayout.origin(saved: saved, screens: screens, preferred: preferred, size: size)
     }
 
     func rememberPosition() {
         guard let control else { return }
-        let point = availableOrigin(saved: [Double(control.frame.minX), Double(control.frame.minY)])
+        let point = availableOrigin(saved: [control.frame.minX, control.frame.minY], size: control.frame.size)
         control.setFrameOrigin(point)
-        defaults.set([Double(point.x), Double(point.y)], forKey: positionKey)
+        // Keep the existing preference in fixed-mode coordinates so either mode restores the same center.
+        let savedX = control.frame.midX - ToolbarLayout.legacyHalfWidth
+        defaults.set([Double(savedX), Double(point.y)], forKey: positionKey)
     }
 
     func resetPosition() {
         defaults.removeObject(forKey: positionKey)
-        control?.setFrameOrigin(availableOrigin(saved: nil))
+        if let control { control.setFrameOrigin(availableOrigin(saved: nil, size: control.frame.size)) }
+    }
+
+    func toolbarPanel() -> FloatingPanel {
+        if let control { return control }
+        let host = NSHostingView(rootView: FloatingControls(engine: engine, controller: self))
+        let size = CGSize(width: ceil(host.fittingSize.width), height: ToolbarLayout.height)
+        let panel = FloatingPanel(size: size)
+        host.sizingOptions = []
+        panel.contentView = host
+        var saved = defaults.array(forKey: positionKey) as? [Double]
+        if saved?.count == 2 { saved?[0] += ToolbarLayout.legacyHalfWidth - size.width / 2 }
+        panel.setFrameOrigin(availableOrigin(saved: saved, size: size))
+        control = panel
+        return panel
     }
 
     func show() {
-        if control == nil {
-            let panel = FloatingPanel(size: ToolbarLayout.size)
-            panel.contentView = NSHostingView(rootView: FloatingControls(engine: engine, controller: self))
-            panel.setFrameOrigin(availableOrigin(saved: defaults.array(forKey: positionKey) as? [Double]))
-            control = panel
-        }
-        if let control {
-            control.alphaValue = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0
-            control.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.18
-                control.animator().alphaValue = 1
-            }
+        let control = toolbarPanel()
+        control.alphaValue = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 1 : 0
+        control.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.18
+            control.animator().alphaValue = 1
         }
         refresh()
     }
@@ -164,14 +184,23 @@ final class OverlayController: NSObject, NSWindowDelegate {
         targets.values.forEach { $0.orderOut(nil) }
     }
 
+    // An attached hosting view may still report the old window width during a mode change.
+    // Use the unconstrained SwiftUI row measurement and keep the vertical bounds constant.
+    func fitToolbar(width: CGFloat) {
+        guard let control, width.isFinite, width > 0 else { return }
+        let size = CGSize(width: ceil(width), height: ToolbarLayout.height)
+        let x = control.frame.midX - size.width / 2
+        let origin = availableOrigin(saved: [x, control.frame.minY], size: size)
+        let frame = CGRect(origin: origin, size: size)
+        if frame != control.frame { control.setFrame(frame, display: true) }
+    }
+
     func refresh() {
         if engine.running { dismissFeedback() }
-        if let control {
-            control.setFrameOrigin(availableOrigin(saved: [Double(control.frame.minX), Double(control.frame.minY)]))
-        }
+        if let control { fitToolbar(width: control.frame.width) }
 
         if isEditingPoint, let index = engine.plan.points.firstIndex(where: { $0.id == draft?.point.id }) {
-            editor?.title = engine.t("点击位置", "Click target") + " \(index + 1)"
+            editor?.title = engine.t("点击位置", "Click target") + " \(index + 1) · " + engine.kindName(engine.plan.points[index].kind)
         }
         let ids = Set(engine.plan.points.map(\.id))
         for id in Array(targets.keys) where !ids.contains(id) {
@@ -218,8 +247,8 @@ final class OverlayController: NSObject, NSWindowDelegate {
         engine.selection = id
         let draft = PointDraft(point)
         self.draft = draft
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 440, height: 440), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = engine.t("点击位置", "Click target") + " \((engine.plan.points.firstIndex(where: { $0.id == id }) ?? 0) + 1)"
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 440, height: 460), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = engine.t("点击位置", "Click target") + " \((engine.plan.points.firstIndex(where: { $0.id == id }) ?? 0) + 1) · " + engine.kindName(point.kind)
         window.isReleasedWhenClosed = false
         window.level = .floating
         window.delegate = self
@@ -259,14 +288,7 @@ struct FloatingControls: View {
         HStack(spacing: 2) {
             WindowDragHandle(label: engine.t("拖动操作栏", "Drag toolbar"), onDragBegan: { engine.pause() }, onDragEnded: { controller.rememberPosition() })
                 .overlay {
-                    VStack(spacing: 3) {
-                        ForEach(0..<3) { _ in
-                            HStack(spacing: 3) {
-                                Circle().frame(width: 2.5, height: 2.5)
-                                Circle().frame(width: 2.5, height: 2.5)
-                            }
-                        }
-                    }
+                    DragGrip()
                     .foregroundStyle(Color.secondary)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -276,24 +298,27 @@ struct FloatingControls: View {
             separator
             HStack(spacing: 2) {
                 if engine.running || engine.paused {
-                    VStack(spacing: 0) {
-                        HStack(spacing: 2) {
-                            if engine.running && !engine.globalEscapeAvailable {
-                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                                    .accessibilityLabel(engine.t("Esc 不可用", "Esc unavailable"))
+                    ZStack {
+                        Text("00:00:00").font(.caption2).monospacedDigit().hidden()
+                        VStack(spacing: 0) {
+                            HStack(spacing: 2) {
+                                if engine.running && !engine.globalEscapeAvailable {
+                                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                        .accessibilityLabel(engine.t("Esc 不可用", "Esc unavailable"))
+                                }
+                                Text(engine.countdown > 0 ? "\(engine.countdown)…" : engine.statusTitle)
+                                    .foregroundStyle(engine.running ? ClickerTheme.accent : .orange)
+                            }.font(.caption2)
+                            if engine.plan.duration != nil {
+                                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                                    Text(engine.clockText).monospacedDigit().font(.caption2)
+                                }
+                            } else {
+                                Text(engine.completedClicks.formatted(.number.notation(.compactName)))
+                                    .monospacedDigit().font(.caption)
                             }
-                            Text(engine.countdown > 0 ? "\(engine.countdown)…" : engine.statusTitle)
-                                .foregroundStyle(engine.running ? ClickerTheme.accent : .orange)
-                        }.font(.caption2)
-                        if engine.plan.duration != nil {
-                            TimelineView(.periodic(from: .now, by: 1)) { _ in
-                                Text(engine.clockText).monospacedDigit().font(.caption2)
-                            }
-                        } else {
-                            Text(engine.completedClicks.formatted(.number.notation(.compactName)))
-                                .monospacedDigit().font(.caption)
                         }
-                    }.frame(width: 56).lineLimit(1).minimumScaleFactor(0.8)
+                    }.lineLimit(1)
                         .help(engine.running && !engine.globalEscapeAvailable
                               ? engine.t("Esc 不可用，按 \(engine.runKey.value) 暂停", "Esc unavailable. Pause with \(engine.runKey.value)")
                               : engine.pauseHint ?? engine.completedClicks.formatted())
@@ -304,7 +329,7 @@ struct FloatingControls: View {
                     control("plus", engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(!engine.canAddPoint)
                     control("minus", engine.t("删除选中位置", "Remove selected target")) { engine.deletePoint() }.disabled(engine.plan.points.count <= 1)
                 }
-            }.frame(width: 90)
+            }.padding(.horizontal, 4)
             if !engine.followsPointer {
                 control(engine.visibilitySymbol, engine.targetsVisible ? engine.t("隐藏点击位置", "Hide targets") : engine.t("显示点击位置", "Show targets")) { controller.toggleVisibility() }
             }
@@ -312,9 +337,13 @@ struct FloatingControls: View {
             separator
             control("xmark", engine.t("停止并关闭悬浮控制", "Stop and close controls")) { engine.setEnabled(false) }
         }
-        .padding(.horizontal, 6)
-        .frame(width: ToolbarLayout.size.width - 8, height: ToolbarLayout.size.height - 8)
-        .background(engine.running ? ClickerTheme.green.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: ToolbarLayout.cornerRadius))
+        .padding(.horizontal, 8)
+        .frame(height: ToolbarLayout.height - 8)
+        .background {
+            RoundedRectangle(cornerRadius: ToolbarLayout.cornerRadius)
+                .fill(ClickerTheme.green.opacity(engine.running ? 0.08 : 0))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: engine.running)
+        }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ToolbarLayout.cornerRadius, style: .continuous))
         .contextMenu {
             Button(engine.t("停止并重置", "Stop & reset")) { engine.stop() }
@@ -323,8 +352,15 @@ struct FloatingControls: View {
             Button(engine.t("回到顶部居中", "Move to top center")) { controller.resetPosition() }
         }
         .padding(4)
+        .fixedSize(horizontal: true, vertical: false)
+        .background {
+            GeometryReader { geometry in
+                Color.clear.onChange(of: geometry.size.width) { width in
+                    DispatchQueue.main.async { controller.fitToolbar(width: width) }
+                }
+            }
+        }
         .tint(ClickerTheme.accent)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: engine.running)
     }
 
     private var separator: some View {
