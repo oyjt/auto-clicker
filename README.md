@@ -51,10 +51,12 @@ If you trust the download, follow [Apple's instructions for opening the app](htt
 settings, close controls.*
 
 Drag the six-dot handle to move the toolbar; its position is remembered. Moving it
-or opening settings pauses an active run. Hiding target markers keeps clicking;
+or opening settings pauses fixed targets or cancels Follow pointer. Hiding target markers keeps clicking;
 closing the controls stops and resets the session.
 
 Choose **Fixed targets** to run the numbered sequence or **Follow pointer** to left-click at the current pointer using the default delay and hold duration. Switching modes resets progress and keeps your fixed targets. By default in pointer mode, Play starts a three-second countdown. The keyboard shortcut skips it. When the workspace is in the background, errors appear near the toolbar. Missing permissions reopen the workspace.
+
+Follow pointer has no area limit by default. Choose **Select area** and drag a rectangle on one display. Drag a corner or edge to resize, or drag inside to move. Click ✓ or press Return to save. Click × or press Esc to keep your previous settings. Clicking stops outside the rectangle and resumes on reentry. The timer keeps running. Uncheck **Limit click area** to keep the selection for later, or choose **Clear** to delete it. The app remembers your choice. A translucent green disk expands and fades from each click. Toggle the animation and outline independently. **Cancel** resets progress during countdown or playback.
 
 ### Timing and safeguards
 
@@ -62,11 +64,11 @@ Choose **Fixed targets** to run the numbered sequence or **Follow pointer** to l
 - If settings cannot be read, saving and clicking stay disabled. **Back up and reset** saves a local backup of the original data before storing the current settings.
 - Duration and cycles remember their last valid values separately. Failed safeguard checks preserve paused progress.
 - Under **Default click settings → Stop after**, select a duration of 1–86,400 seconds. Countdown and pauses do not count.
-- In **Settings → Run safeguards**, choose a button countdown or pause fixed targets on pointer movement. If Esc is unavailable, pause with the run shortcut. If both shortcuts are unavailable, resolve the conflict and select **Check again** in the workspace. This does not start clicking.
+- In **Settings → Run safeguards**, choose a button countdown or pause fixed targets on pointer movement. If Esc is unavailable, use the run shortcut to interrupt clicking. If both shortcuts are unavailable, resolve the conflict and select **Check again** in the workspace. This does not start clicking.
 - If a display identity, origin or size changes, restore the layout, disable affected targets or use **Move here** and reposition them before starting.
 - For Accessibility issues, use **Reveal running app in Finder** in Settings to check which copy to authorize. Copy the app to Applications before launching.
 
-Press ⌘, to open **Settings**. Select a shortcut and press the new combination. Esc cancels and the circular arrow restores the default. Enable **Hold shortcut to run** to pause on release. Toolbar buttons still toggle playback. An unavailable combination leaves the previous binding in place. If registration fails at launch, free the shortcut and select **Retry registration**.
+Press ⌘, to open **Settings**. Select a shortcut and press the new combination. Esc cancels and the circular arrow restores the default. Enable **Hold shortcut to run** to cancel on release in Follow pointer or pause fixed targets. Toolbar buttons still toggle playback. An unavailable combination leaves the previous binding in place. If registration fails at launch, free the shortcut and select **Retry registration**.
 
 The toolbar shows completed actions during playback and pause. A double-click counts as one action. If the toolbar or an Auto Clicker window blocks a target, move it away and resume. No step is skipped.
 
@@ -74,7 +76,7 @@ The toolbar shows completed actions during playback and pause. A double-click co
 
 | Shortcut | Action |
 | --- | --- |
-| Control + Option + Space | Start, pause or resume globally |
+| Control + Option + Space | Start or cancel in Follow pointer, start/pause/resume for fixed targets |
 | Control + Option + A | Add a fixed target at the pointer while idle or paused |
 | Escape | Stop and reset while running, when the global key is available |
 | Command + , | Open settings |

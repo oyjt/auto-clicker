@@ -31,6 +31,7 @@ struct Preview {
             ("timing-invalid-zh", "timing", .dark, .zh),
             ("timing-invalid-en", "timing", .light, .en),
             ("timing-dark-en", "timing", .dark, .en),
+            ("pointer-running-zh", "workspace", .light, .zh),
             ("pointer-dark-en", "workspace", AppearanceMode.dark, AppLanguage.en),
             ("pointer-light-zh", "workspace", .light, .zh),
             ("single-light-zh", "single", .light, .zh),
@@ -53,6 +54,9 @@ struct Preview {
             engine.trusted = !name.contains("permission"); engine.appearance = appearance; engine.language = language
             engine.followsPointer = name.hasPrefix("pointer")
             engine.displays = [Display(id: "preview", frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))]
+            engine.pointerArea = name == "pointer-running-zh" || name == "pointer-dark-en"
+                ? PointerArea(display: engine.displays[0], from: CGPoint(x: 120, y: 180), to: CGPoint(x: 600, y: 500)) : nil
+            engine.areaEnabled = engine.pointerArea != nil
             engine.holdToRun = name.hasPrefix("pointer-") || page == "narrow"
             engine.runKeyAvailable = !name.contains("retry")
             engine.globalEscapeAvailable = engine.runKeyAvailable
@@ -112,6 +116,17 @@ struct Preview {
             guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("Could not render view") }
             view.cacheDisplay(in: view.bounds, to: rep)
             try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name + ".png"))
+            if name == "pointer-light-zh" || name == "pointer-dark-en" {
+                let editor = AreaView(size: size, engine: engine)
+                editor.selection = language == .zh ? CGRect(x: 34, y: 116, width: 360, height: 188)
+                    : CGRect(x: 194, y: 8, width: 324, height: 206)
+                view.addSubview(editor)
+                editor.layoutSubtreeIfNeeded()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent("selection-" + name + ".png"))
+                editor.removeFromSuperview()
+            }
             window.orderOut(nil)
         }
         for (name, appearance, language) in [
@@ -148,7 +163,7 @@ struct Preview {
         for (name, running, paused, appearance) in [
             ("toolbar-pointer-en", false, false, .dark),
             ("toolbar-pointer", false, false, AppearanceMode.light),
-            ("toolbar-pointer-paused", false, true, .dark),
+            ("toolbar-pointer-running", true, false, .dark),
             ("toolbar-ready", false, false, AppearanceMode.light),
             ("toolbar-running", true, false, .light),
             ("toolbar-paused", false, true, .light),

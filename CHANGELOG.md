@@ -6,6 +6,20 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-27
+
+### 改进
+
+- 跟随鼠标默认不限范围，框选后可拖动边角调整大小、移动选区，点绿色 ✓ 保存或红色 × 取消。新增实心圆扩散点击动画，可单独关闭。
+- 跟随鼠标模式简化为开始和取消，固定位置仍可暂停和继续。
+- 应用和菜单栏图标换成双圈鼠标指针。
+
+### Changes
+
+- Follow pointer defaults to unrestricted clicking. Move and resize the selection, then use the green checkmark to save or the red × to cancel. Optionally show a translucent disk expanding from each click.
+- Follow pointer now uses Start and Cancel. Fixed targets keep Pause and Resume.
+- Updated the app and menu bar icons with a pointer and two rings.
+
 ## [1.7.0] - 2026-12-27
 
 ### 改进

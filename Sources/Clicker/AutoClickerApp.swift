@@ -35,7 +35,7 @@ struct AutoClickerApp: App {
                 Button(engine.controlsTitle) { engine.setEnabled(!engine.enabled) }
                     .keyboardShortcut("o", modifiers: [.command, .shift])
                 Button(engine.runActionTitle) { engine.toggleRunning(fromButton: true) }.disabled(!engine.canToggleRun)
-                Button(engine.stopTitle) { engine.stop() }.disabled(!engine.running && !engine.paused)
+                if !engine.followsPointer { Button(engine.stopTitle) { engine.stop() }.disabled(!engine.running && !engine.paused) }
                 Divider()
                 Button(engine.t("新增点击位置", "Add target")) { engine.addPoint() }.disabled(!engine.canAddPoint)
                 if !engine.followsPointer { Button(engine.targetsVisible ? engine.t("隐藏点击位置", "Hide targets") : engine.t("显示点击位置", "Show targets")) { engine.overlays?.toggleVisibility() } }
@@ -103,7 +103,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         engine.setEscapeEnabled = { [weak self] running in self?.updateEscapeHotkey(running) }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "cursorarrow.click", accessibilityDescription: engine.appName)
+        let icon = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            let transform = NSAffineTransform()
+            transform.scale(by: 18 / 660)
+            transform.translateX(by: -170, yBy: -190)
+            transform.concat()
+            let green = NSColor.black
+            for radius: CGFloat in [253, 142] {
+                let ring = NSBezierPath()
+                ring.appendArc(withCenter: CGPoint(x: 500, y: 545), radius: radius, startAngle: -4, endAngle: 244, clockwise: false)
+                green.setStroke()
+                ring.lineWidth = 60
+                ring.lineCapStyle = .round
+                ring.stroke()
+            }
+
+            let cursor = NSBezierPath()
+            cursor.move(to: CGPoint(x: 493, y: 553))
+            cursor.line(to: CGPoint(x: 501, y: 317))
+            cursor.line(to: CGPoint(x: 560, y: 376))
+            cursor.line(to: CGPoint(x: 618, y: 248))
+            cursor.line(to: CGPoint(x: 683, y: 278))
+            cursor.line(to: CGPoint(x: 625, y: 405))
+            cursor.line(to: CGPoint(x: 716, y: 410))
+            cursor.close()
+            green.setFill()
+            cursor.fill()
+            cursor.lineWidth = 14
+            cursor.lineJoinStyle = .round
+            green.setStroke()
+            cursor.stroke()
+            return true
+        }
+        icon.isTemplate = true
+        icon.accessibilityDescription = engine.appName
+        item.button?.image = icon
         item.button?.target = self
         item.button?.action = #selector(openStatusMenu)
         statusItem = item
@@ -133,7 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toggle.isEnabled = engine.canToggleRun
         toggle.target = self
         menu.addItem(toggle)
-        if engine.running || engine.paused {
+        if !engine.followsPointer && (engine.running || engine.paused) {
             let stop = NSMenuItem(title: engine.stopTitle, action: #selector(stopRun), keyEquivalent: "")
             stop.target = self
             menu.addItem(stop)

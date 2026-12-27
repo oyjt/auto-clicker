@@ -101,13 +101,13 @@ struct PreferencesView: View {
                                    choices: [(.system, engine.t("跟随系统", "System default")), (.zh, "简体中文"), (.en, "English")]).frame(minHeight: 46)
                     }
                     section(engine.t("快捷键", "Shortcuts")) {
-                        shortcutRow(engine.t("开始 / 暂停", "Start / pause"), capture: false).frame(minHeight: 46)
+                        shortcutRow(engine.followsPointer ? engine.t("开始 / 取消", "Start / cancel") : engine.t("开始 / 暂停", "Start / pause"), capture: false).frame(minHeight: 46)
                         Divider()
                         shortcutRow(engine.t("在指针处添加位置", "Add at pointer"), capture: true).frame(minHeight: 46)
                         Divider()
                         if let error { Text(error).foregroundStyle(ClickerTheme.warning).padding(.vertical, 6) }
                         if capture != nil { Text(Shortcut.modifiers.joined(separator: "   ") + "   ·   Esc " + engine.t("取消", "Cancel")).font(.caption) }
-                        SwitchRow(title: engine.t("按住快捷键运行，松开暂停", "Hold shortcut to run, release to pause"), value: $engine.holdToRun)
+                        SwitchRow(title: engine.followsPointer ? engine.t("按住快捷键运行，松开取消", "Hold shortcut to run, release to cancel") : engine.t("按住快捷键运行，松开暂停", "Hold shortcut to run, release to pause"), value: $engine.holdToRun)
                             .help(engine.t("只影响快捷键，操作栏按钮仍可单击切换。", "Only affects the shortcut. Toolbar buttons still toggle with a click."))
                             .disabled(engine.running).frame(minHeight: 46)
                         Divider()

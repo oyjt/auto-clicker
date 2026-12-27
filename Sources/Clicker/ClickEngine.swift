@@ -173,6 +173,28 @@ final class ClickEngine: ObservableObject {
         plan = copy
         save()
     }
+    let pointerOverlay = PointerOverlay()
+    @Published var areaEnabled = false {
+        didSet { defaults.set(areaEnabled, forKey: "areaEnabled") }
+    }
+    @Published var pointerArea: PointerArea? {
+        didSet {
+            if pointerArea == nil { areaEnabled = false }
+            defaults.set(pointerArea.flatMap { try? JSONEncoder().encode($0) }, forKey: "pointerArea")
+        }
+    }
+    @Published var showPulse = true {
+        didSet { defaults.set(showPulse, forKey: "showPulse") }
+    }
+    @Published var showOutline = true {
+        didSet { defaults.set(showOutline, forKey: "showOutline") }
+    }
+
+    func permitsClick(at point: CGPoint) -> Bool {
+        guard followsPointer && areaEnabled else { return true }
+        return pointerArea?.rect.contains(point) == true
+    }
+
     @Published var followsPointer = false {
         didSet {
             guard followsPointer != oldValue else { return }
@@ -314,6 +336,16 @@ final class ClickEngine: ObservableObject {
             plan.points = [ClickPoint(x: frame.midX, y: frame.midY)]
             needsRecovery = existing != nil
         }
+        if let data = defaults.data(forKey: "pointerArea"),
+           let area = try? JSONDecoder().decode(PointerArea.self, from: data),
+           area.rect.size.width >= 4, area.rect.size.height >= 4,
+           area.rect.width < CGFloat(Int.max), area.rect.height < CGFloat(Int.max),
+           area.display.frame.contains(area.rect) {
+            pointerArea = area
+        }
+        areaEnabled = defaults.bool(forKey: "areaEnabled")
+        showPulse = defaults.object(forKey: "showPulse") as? Bool ?? true
+        showOutline = defaults.object(forKey: "showOutline") as? Bool ?? true
         followsPointer = defaults.bool(forKey: "follow")
         if let delay = defaults.object(forKey: "startDelay") as? Int, [0, 1, 3, 5].contains(delay) { startDelay = delay }
         pauseOnMove = defaults.bool(forKey: "pauseOnMove")
@@ -344,6 +376,7 @@ final class ClickEngine: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.stop()
+                self?.pointerOverlay.dismiss()
                 self?.displays = Display.connected
                 self?.overlays?.refresh()
             }
@@ -541,15 +574,24 @@ final class ClickEngine: ObservableObject {
 
     private func checkDisplays() -> Bool {
         if monitorPermissions { displays = Display.connected }
+        if followsPointer && areaEnabled && pointerArea == nil {
+            message = t("无法读取点击范围，请重新框选。", "Could not load the click area. Select it again.")
+            return false
+        }
+        if followsPointer, areaEnabled, let pointerArea, !displays.contains(pointerArea.display) || !pointerArea.display.frame.contains(pointerArea.rect) || pointerArea.rect.isEmpty {
+            message = t("显示器布局已变，请重新框选点击范围。", "Display layout changed. Select the click area again.")
+            return false
+        }
         guard !followsPointer, plan.points.contains(where: { !$0.disabled && unavailable($0) }) else { return true }
         message = t("显示器不可用或布局已变。请确认位置、恢复显示器布局或停用对应位置。", "Display missing or layout changed. Confirm positions, restore the display layout or disable affected targets.")
         return false
     }
 
     var runActionTitle: String {
-        running ? t("暂停", "Pause") : (paused ? t("继续", "Resume") : finished ? t("重新开始", "Run again") : t("开始点击", "Start clicking"))
+        if followsPointer { return running ? t("取消", "Cancel") : t("开始", "Start") }
+        return running ? t("暂停", "Pause") : (paused ? t("继续", "Resume") : finished ? t("重新开始", "Run again") : t("开始点击", "Start clicking"))
     }
-    var runSymbol: String { running ? "pause.fill" : "play.fill" }
+    var runSymbol: String { running ? (followsPointer ? "stop.fill" : "pause.fill") : "play.fill" }
     var statusTitle: String {
         switch phase {
         case .ready: return t("准备就绪", "Ready")
@@ -565,6 +607,7 @@ final class ClickEngine: ObservableObject {
 
     func pause(_ reason: PauseReason = .manual) {
         guard running else { return }
+        if followsPointer { stop(); return }
         heldRun = false
         freezeTime()
         cancelPendingClick()
@@ -589,7 +632,7 @@ final class ClickEngine: ObservableObject {
     func checkObstruction(_ blocked: Bool) -> Bool {
         guard blocked else { return false }
         pause(.obstructed)
-        message = t("操作栏挡住了点击位置。请移开操作栏或鼠标再继续。", "The toolbar covers the click location. Move the toolbar or pointer, then resume.")
+        message = t("操作栏挡住了点击位置。请移开操作栏或鼠标再试。", "The toolbar covers the click location. Move the toolbar or pointer, then try again.")
         return true
     }
 
@@ -604,7 +647,7 @@ final class ClickEngine: ObservableObject {
         stopKeysFailed = !globalEscapeAvailable && !runKeyAvailable
         guard !stopKeysFailed else {
             setEscapeEnabled?(false)
-            message = t("Esc 和暂停快捷键均不可用，请先在设置中恢复快捷键。", "Esc and pause shortcut unavailable. Restore a shortcut in Settings.")
+            message = t("Esc 和运行快捷键均不可用，请先在设置中恢复快捷键。", "Esc and run shortcut unavailable. Restore a shortcut in Settings.")
             return false
         }
         return true
@@ -625,7 +668,7 @@ final class ClickEngine: ObservableObject {
             overlays?.showMain()
             return
         }
-        guard !running, !recording else { return }
+        guard !running, !recording, !pointerOverlay.selecting else { return }
         guard invalidInputs.isEmpty else {
             message = t("请修正或还原默认点击参数中的无效数值。", "Correct or restore invalid values in default click settings.")
             return
@@ -652,6 +695,7 @@ final class ClickEngine: ObservableObject {
         let needsCountdown = delay > 0
         activePlan = plan
         let snapshot = executionPlan
+        if followsPointer, areaEnabled, showOutline, let pointerArea { pointerOverlay.show(pointerArea.rect) }
         phase = needsCountdown ? .countdown(delay) : .clicking
         overlays?.refresh()
         task = Task { [weak self] in
@@ -664,7 +708,6 @@ final class ClickEngine: ObservableObject {
                         try Task.checkCancellation()
                         if remaining > 0 { self.phase = .countdown(remaining) }
                     }
-                    if self.followsPointer && self.pauseIfBlocked(at: NSEvent.mouseLocation) { return }
                     self.phase = .clicking
                 }
                 self.started = ProcessInfo.processInfo.systemUptime
@@ -678,6 +721,7 @@ final class ClickEngine: ObservableObject {
                     try await self.wait(point.waitingTime(randomUnit: Double.random(in: -1...1)))
                     try Task.checkCancellation()
                     let center = self.followsPointer ? NSEvent.mouseLocation : CGPoint(x: point.x, y: point.y)
+                    guard self.permitsClick(at: center) else { continue }
                     let location = self.followsPointer ? center : point.location(angle: Double.random(in: 0...(2 * .pi)), unitRadius: Double.random(in: 0...1))
                     let screenHeight = NSScreen.screens.first?.frame.maxY ?? 0
                     guard self.followsPointer || !self.unavailable(point),
@@ -685,6 +729,7 @@ final class ClickEngine: ObservableObject {
                         throw NSError(domain: "Clicker", code: 2, userInfo: [NSLocalizedDescriptionKey: self.t("找不到点击位置所在的屏幕，请重新摆放位置。", "The target screen is unavailable. Reposition the target.")])
                     }
                     let safe = CGPoint(x: min(screen.frame.maxX - 1, max(screen.frame.minX, location.x)), y: min(screen.frame.maxY - 1, max(screen.frame.minY, location.y)))
+                    guard self.permitsClick(at: safe) else { continue }
                     let quartz = CGPoint(x: safe.x, y: screenHeight - safe.y)
                     let button: CGMouseButton = point.kind == .right ? .right : .left
                     for click in 1...(point.kind == .double ? 2 : 1) {
@@ -693,6 +738,7 @@ final class ClickEngine: ObservableObject {
                         try self.checkDeadline()
                         try self.post(down: true, at: quartz, button: button, count: click)
                         self.pressed = (quartz, button)
+                        if self.followsPointer && self.showPulse { self.pointerOverlay.flash(at: safe) }
                         try await self.wait(point.hold / 1000)
                         try self.post(down: false, at: quartz, button: button, count: click)
                         self.pressed = nil
@@ -722,7 +768,7 @@ final class ClickEngine: ObservableObject {
             guard number > 0, number != above, let window = NSApp.window(withWindowNumber: number) else { return false }
             if window.ignoresMouseEvents { above = number; continue }
             pause(.obstructed)
-            message = t("自动点击器窗口挡住了点击位置。请移开窗口或鼠标后继续。", "Auto Clicker covers the click location. Move the window or pointer before resuming.")
+            message = t("自动点击器窗口挡住了点击位置。请移开窗口或鼠标后重试。", "Auto Clicker covers the click location. Move the window or pointer before retrying.")
             return true
         }
     }
@@ -762,6 +808,7 @@ final class ClickEngine: ObservableObject {
     }
 
     private func finishRun(completed: Bool = false) {
+        pointerOverlay.clear(completed: completed)
         heldRun = false
         freezeTime()
         cancelPendingClick()

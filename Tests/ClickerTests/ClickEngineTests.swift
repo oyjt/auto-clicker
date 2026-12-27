@@ -3,6 +3,93 @@ import ClickerCore
 @testable import Clicker
 
 final class ClickEngineTests: XCTestCase {
+    func testAreaHandlesAndMovementStayOnDisplay() {
+        let bounds = CGRect(x: 0, y: 0, width: 500, height: 300)
+        let area = CGRect(x: 100, y: 80, width: 200, height: 120)
+        for x in [100, 200, 300] {
+            for y in [80, 140, 200] {
+                let drag = AreaDrag(at: CGPoint(x: x, y: y), selection: area)
+                let result = drag.rect(to: CGPoint(x: x + 12, y: y + 16), in: bounds)
+                let move = x == 200 && y == 140
+                XCTAssertEqual(result.minX, x == 100 || move ? 112 : 100)
+                XCTAssertEqual(result.maxX, x == 300 || move ? 312 : 300)
+                XCTAssertEqual(result.minY, y == 80 || move ? 96 : 80)
+                XCTAssertEqual(result.maxY, y == 200 || move ? 216 : 200)
+            }
+        }
+        let move = AreaDrag(at: CGPoint(x: 200, y: 140), selection: area)
+        XCTAssertEqual(move.rect(to: CGPoint(x: -50, y: 600), in: bounds),
+                       CGRect(x: 0, y: 180, width: 200, height: 120))
+        let resize = AreaDrag(at: area.origin, selection: area)
+        XCTAssertEqual(resize.rect(to: CGPoint(x: 600, y: 400), in: bounds).size, CGSize(width: 4, height: 4))
+    }
+
+    @MainActor
+    func testSelectionOnlyAppliesOnConfirmation() async throws {
+        let suite = "ClickerTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        let view = AreaView(size: CGSize(width: 800, height: 600), engine: engine)
+        let previous = CGRect(x: 0, y: 0, width: 80, height: 60)
+        var saved = previous
+        var callbacks = 0
+        view.done = { rect in
+            callbacks += 1
+            if let rect { saved = rect }
+        }
+        view.selection = CGRect(x: 150, y: 200, width: 300, height: 120)
+        XCTAssertEqual(callbacks, 0)
+        view.cancel()
+        XCTAssertEqual(callbacks, 1)
+        XCTAssertEqual(saved, previous)
+        view.confirm()
+        XCTAssertEqual(callbacks, 2)
+        XCTAssertEqual(saved, view.selection)
+    }
+
+    @MainActor
+    func testPointerAreaAndCancellation() async throws {
+        let suite = "ClickerTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let engine = ClickEngine(defaults: defaults, monitorPermissions: false)
+        let screen = Display(id: "B", frame: CGRect(x: -900, y: 0, width: 900, height: 600))
+        engine.followsPointer = true
+        engine.pointerArea = PointerArea(display: screen, from: CGPoint(x: -50, y: 100), to: CGPoint(x: -950, y: 20))
+        XCTAssertEqual(engine.pointerArea?.rect, CGRect(x: -900, y: 20, width: 850, height: 80))
+        XCTAssertFalse(engine.areaEnabled)
+        XCTAssertTrue(engine.permitsClick(at: .zero))
+        engine.areaEnabled = true
+        XCTAssertFalse(engine.permitsClick(at: .zero))
+        engine.areaEnabled = false
+        XCTAssertTrue(engine.permitsClick(at: .zero))
+        XCTAssertNotNil(engine.pointerArea)
+        engine.areaEnabled = true
+        XCTAssertTrue(engine.permitsClick(at: CGPoint(x: -200, y: 40)))
+        XCTAssertEqual(ClickEngine(defaults: defaults, monitorPermissions: false).pointerArea, engine.pointerArea)
+        let oversized = CGRect(x: 0, y: 0, width: 1e25, height: 100)
+        let invalid = PointerArea(display: Display(id: "B", frame: oversized), from: .zero,
+                                  to: CGPoint(x: oversized.maxX, y: oversized.maxY))
+        defaults.set(try JSONEncoder().encode(XCTUnwrap(invalid)), forKey: "pointerArea")
+        let restored = ClickEngine(defaults: defaults, monitorPermissions: false)
+        XCTAssertNil(restored.pointerArea)
+        XCTAssertFalse(restored.permitsClick(at: CGPoint(x: 20, y: 20)))
+        defaults.set(Data([0]), forKey: "pointerArea")
+        let damaged = ClickEngine(defaults: defaults, monitorPermissions: false)
+        XCTAssertFalse(damaged.permitsClick(at: .zero))
+        engine.phase = .countdown(2)
+        engine.toggleRunning()
+        XCTAssertFalse(engine.paused || engine.running)
+        engine.phase = .clicking
+        engine.completedClicks = 5
+        engine.handleRunKey(pressed: true)
+        XCTAssertFalse(engine.paused || engine.running)
+        XCTAssertEqual(engine.completedClicks, 0)
+        engine.followsPointer = false
+        XCTAssertTrue(engine.permitsClick(at: .zero))
+    }
+
     @MainActor
     func testParameterSavePreservesDraggedPosition() async throws {
         let suite = "ClickerTests.\(UUID().uuidString)"

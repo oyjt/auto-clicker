@@ -293,7 +293,7 @@ struct FloatingControls: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
-                .frame(width: 24, height: 32).help(engine.t("拖动操作栏，运行时会自动暂停", "Drag toolbar; pauses clicking while you move it"))
+                .frame(width: 24, height: 32).help(engine.t("拖动操作栏，将中断运行", "Drag toolbar; interrupts clicking"))
             control(engine.runSymbol, engine.runActionTitle, primary: true) { engine.toggleRunning(fromButton: true) }.disabled(!engine.canToggleRun)
             separator
             HStack(spacing: 2) {
@@ -320,9 +320,9 @@ struct FloatingControls: View {
                         }
                     }.lineLimit(1)
                         .help(engine.running && !engine.globalEscapeAvailable
-                              ? engine.t("Esc 不可用，按 \(engine.runKey.value) 暂停", "Esc unavailable. Pause with \(engine.runKey.value)")
+                              ? engine.t("Esc 不可用，按 \(engine.runKey.value) 中断", "Esc unavailable. Interrupt with \(engine.runKey.value)")
                               : engine.pauseHint ?? engine.completedClicks.formatted())
-                    control("stop.fill", engine.stopHelp) { engine.stop() }
+                    if !engine.followsPointer { control("stop.fill", engine.stopHelp) { engine.stop() } }
                 } else if engine.followsPointer {
                     Text(engine.t("跟随鼠标", "Follow pointer")).font(.caption)
                 } else {
@@ -346,7 +346,7 @@ struct FloatingControls: View {
         }
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ToolbarLayout.cornerRadius, style: .continuous))
         .contextMenu {
-            Button(engine.stopTitle) { engine.stop() }
+            Button(engine.followsPointer ? engine.t("取消", "Cancel") : engine.stopTitle) { engine.stop() }
                 .disabled(!engine.running && !engine.paused)
             Divider()
             Button(engine.t("回到顶部居中", "Move to top center")) { controller.resetPosition() }

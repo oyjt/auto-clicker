@@ -142,17 +142,30 @@ struct MainView: View {
 
     private var pointer: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(engine.t("将鼠标移到目标上", "Move the pointer to the target"), systemImage: "cursorarrow")
-                .font(.headline)
-            let key = engine.runKey.value
-            let instruction = engine.holdToRun
-                ? engine.t("按住 \(key) 运行，松开暂停。", "Hold \(key) to run, release to pause. ")
-                : engine.t("按 \(key) 立即开始。", "Press \(key) to start immediately. ")
-            let shortcut = engine.runKeyAvailable ? instruction : ""
-            Text(shortcut + (engine.delaySeconds == 0 ? engine.t("按钮立即启动。", "The button starts immediately.") :
-                engine.t("使用按钮启动时倒计时 \(engine.delaySeconds) 秒。", "Button countdown: \(engine.delaySeconds)s.")))
-                .foregroundStyle(ClickerTheme.muted).fixedSize(horizontal: false, vertical: true)
-        }
+            HStack {
+                Toggle(engine.t("限制点击范围", "Limit click area"), isOn: Binding(
+                    get: { engine.areaEnabled },
+                    set: { enabled in
+                        if enabled && engine.pointerArea == nil { engine.pointerOverlay.select(for: engine) }
+                        else { engine.areaEnabled = enabled }
+                    }
+                ))
+                Spacer()
+                if let area = engine.pointerArea {
+                    Text("\(Int(area.rect.width)) × \(Int(area.rect.height))")
+                        .foregroundStyle(ClickerTheme.muted)
+                    Button(engine.t("清除", "Clear")) { engine.pointerArea = nil }
+                }
+                Button(engine.pointerArea == nil ? engine.t("框选范围…", "Select area…") : engine.t("重新框选…", "Reselect…")) {
+                    engine.pointerOverlay.select(for: engine)
+                }
+            }
+            HStack(spacing: 20) {
+                Toggle(engine.t("点击动画", "Click animation"), isOn: $engine.showPulse)
+                Toggle(engine.t("显示范围", "Show outline"), isOn: $engine.showOutline)
+                    .disabled(!engine.areaEnabled)
+            }
+        }.disabled(engine.running)
     }
 
     @ViewBuilder private var permission: some View {
@@ -280,7 +293,7 @@ struct MainView: View {
                         }.fixedSize(horizontal: true, vertical: false)
                     }.buttonStyle(ClickButtonStyle(.primary, height: 36))
                 }
-                if engine.running || engine.paused {
+                if !engine.followsPointer && (engine.running || engine.paused) {
                     Button { engine.stop() } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "stop.fill").frame(width: 16)

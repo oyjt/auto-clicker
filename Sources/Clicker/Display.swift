@@ -1,7 +1,7 @@
 import AppKit
 import ClickerCore
 
-struct Display: Equatable {
+struct Display: Codable, Equatable {
     let id: String
     let frame: CGRect
 
