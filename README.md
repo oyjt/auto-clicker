@@ -29,7 +29,8 @@ Supports macOS 13 or later on Apple Silicon and Intel Macs.
    [Releases](https://github.com/oyjt/auto-clicker/releases).
 2. Open the DMG, drag the app into **Applications**, then eject the DMG and open the
    installed app. The bundle's filename is `自动点击器.app`.
-3. Allow **Auto Clicker** in **System Settings → Privacy & Security → Accessibility**.
+3. Click **Enable in Settings** and turn on **Auto Clicker** in **System Settings → Privacy & Security → Accessibility**.
+   If missing, drag the app from the floating guide into the list or click **+** to add it. Confirm any macOS prompts.
    Screen Recording permission is not required.
 
 The app is not yet notarized by Apple, so macOS may block the first launch.

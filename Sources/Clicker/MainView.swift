@@ -105,7 +105,7 @@ struct MainView: View {
             keyboardMonitor = nil
         }
         .alert(engine.t("需要留意", "Attention"), isPresented: Binding(get: { engine.message != nil && !engine.recording }, set: { if !$0 { engine.message = nil } })) {
-            if !engine.trusted { Button(engine.t("打开系统设置", "Open System Settings")) { engine.requestPermission() } }
+            if !engine.trusted { Button(engine.t("去开启", "Enable in Settings")) { engine.requestPermission() } }
             Button(engine.t("好", "OK"), role: .cancel) { engine.message = nil }
         } message: { Text(engine.message ?? "") }
     }
@@ -156,7 +156,7 @@ struct MainView: View {
         Label(engine.t("需要辅助功能权限", "Allow Accessibility"), systemImage: "lock").font(.headline)
         Text(engine.t("用于发送鼠标点击，无需录屏权限。", "Used to send clicks. No screen recording required.")).foregroundStyle(ClickerTheme.muted)
         HStack {
-            Button(engine.t("打开系统设置", "Open System Settings")) { engine.requestPermission() }.buttonStyle(ClickButtonStyle(.primary, height: 36))
+            Button(engine.t("去开启", "Enable in Settings")) { engine.requestPermission() }.buttonStyle(ClickButtonStyle(.primary, height: 36))
             Button(engine.t("重新检测", "Check again")) { engine.refreshPermission(); help = !engine.trusted }.buttonStyle(ClickButtonStyle(.outline, height: 36))
         }
         VStack(alignment: .leading, spacing: 0) {

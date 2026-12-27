@@ -22,7 +22,7 @@
 
 1. 从 [Releases](https://github.com/oyjt/auto-clicker/releases) 下载 `AutoClicker-X.Y.Z-universal.dmg`。
 2. 打开 DMG，将“自动点击器”拖入 **Applications（应用程序）**，推出磁盘映像后打开已安装的应用。
-3. 在“系统设置 → 隐私与安全性 → 辅助功能”中允许“自动点击器”。**不需要录屏权限。**
+3. 点击“去开启”，在“系统设置 → 隐私与安全性 → 辅助功能”中打开“自动点击器”的开关。若列表里没有它，从浮栏拖入应用或点“+”添加，再按系统提示确认。**不需要录屏权限。**
 
 应用尚未经过 Apple 公证，首次打开可能被 macOS 拦截。确认信任下载来源后，可按 [Apple 官方说明](https://support.apple.com/en-us/102445)允许打开。
 

@@ -108,6 +108,31 @@ struct Preview {
             try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name + ".png"))
             window.orderOut(nil)
         }
+        for (name, appearance, language) in [
+            ("guide-light-zh", AppearanceMode.light, AppLanguage.zh),
+            ("guide-dark-en", .dark, .en)
+        ] {
+            engine.appearance = appearance
+            engine.language = language
+            let panel = permissionPanel(engine: engine, app: URL(fileURLWithPath: "/Applications/自动点击器.app")) {}
+            panel.appearance = NSApp.appearance
+            let view = panel.contentView!
+            view.layoutSubtreeIfNeeded()
+            func hit(_ x: CGFloat, _ y: CGFloat) -> NSView? {
+                let point = CGPoint(x: x, y: view.isFlipped ? y : view.bounds.height - y)
+                return view.hitTest(view.convert(point, to: view.superview))
+            }
+            let source = hit(60, 65)!
+            precondition(source is NSDraggingSource && hit(view.bounds.width - 30, 65) === source && hit(80, 21) !== source && hit(8, 40) !== source, "Guide drag area missing")
+            let drag = permissionDragImage(for: source)!
+            precondition(drag.size.width > 8 * drag.size.height && drag.size.width < source.bounds.width)
+            try NSBitmapImageRep(data: drag.tiffRepresentation!)!.representation(using: .png, properties: [:])!
+                .write(to: folder.appendingPathComponent(name + "-drag.png"))
+            precondition(hit(view.bounds.width - 27, 21) !== source, "Close button blocked")
+            let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try rep.representation(using: .png, properties: [:])!.write(to: folder.appendingPathComponent(name + ".png"))
+        }
         engine.enabled = false
         engine.plan.duration = nil
         engine.followsPointer = false

@@ -102,6 +102,7 @@ final class ClickEngine: ObservableObject {
     func refreshPermission() {
         let allowed = AXIsProcessTrusted()
         if trusted != allowed { trusted = allowed }
+        if allowed { dismissPermissionGuide() }
         updatePermissionTimer()
         if running && !allowed {
             stop()
@@ -349,10 +350,26 @@ final class ClickEngine: ObservableObject {
         catch { message = t("设置保存失败：", "Could not save settings: ") + error.localizedDescription }
     }
 
+    private var guide: PermissionGuideTracker?
+
+    private func dismissPermissionGuide() {
+        guide?.stop()
+        guide = nil
+    }
+
     func requestPermission() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
+        refreshPermission()
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"),
+              NSWorkspace.shared.open(url) else {
+            message = t("请手动打开「系统设置 → 隐私与安全性 → 辅助功能」。", "Open System Settings → Privacy & Security → Accessibility manually.")
+            return
         }
+        let app = Bundle.main.bundleURL
+        guard !trusted, app.pathExtension == "app" else { return }
+        dismissPermissionGuide()
+        let panel = permissionPanel(engine: self, app: app) { [weak self] in self?.dismissPermissionGuide() }
+        guide = PermissionGuideTracker(panel: panel)
+        observePermissionWindow(panel)
     }
 
     func setEnabled(_ value: Bool) {
