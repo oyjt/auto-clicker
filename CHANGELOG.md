@@ -6,6 +6,8 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-28
+
 ### 改进
 
 - 缩小位置列表上下间距，为默认点击参数栏留出更多空间。
@@ -19,10 +21,10 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ### Changes
 
-- Tighten spacing around the target list to make room for the default click settings row.
-- Add horizontal padding to disclosure highlights and use the same neutral highlight for More.
-- Match the size, spacing and hover feedback of Edit, Delete and More in the target list.
-- Show a pointing hand on enabled custom buttons, switches and checkboxes, unify neutral button highlights and improve cursor transitions in scrolling lists and text fields.
+- Tightened spacing around the target list to make room for the default click settings row.
+- Added horizontal padding to disclosure highlights and used the same neutral highlight for More.
+- Matched the size, spacing and hover feedback of Edit, Delete and More in the target list.
+- Enabled buttons, switches and checkboxes now show a pointing hand. Unified neutral button highlights and improved cursor transitions in scrolling lists and text fields.
 - Added hover and press feedback to clear, select, cancel and save area controls. Menus, Undo Delete and Retry Registration now highlight on hover.
 - Updated the app icon with two-tone green rings and a diagonal pointer, with a matching monochrome menu bar icon.
 - Removed the settings footer. Changes still save automatically. “Apply to all…” appears only when a target uses custom settings.
