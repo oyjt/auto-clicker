@@ -6,6 +6,8 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-30
+
 ### 改进
 
 - 在设置的「关于」中手动检查更新，新版安装包就绪后可前往 GitHub 下载。
