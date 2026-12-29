@@ -221,7 +221,13 @@ extension ClickEngineTests {
         defer { defaults.removePersistentDomain(forName: suite) }
         let engine = ClickEngine(defaults: defaults)
         XCTAssertEqual(engine.delay(for: 20), 40)
+        engine.plan.defaultHold = 39.99
+        engine.plan.defaultDelay = 10.01
+        XCTAssertTrue(engine.matchesRate(20))
+        engine.plan.defaultDelay = 10.02
+        XCTAssertFalse(engine.matchesRate(20))
         engine.plan.defaultHold = 100
+        XCTAssertFalse(engine.matchesRate(10))
         XCTAssertNil(engine.delay(for: 10))
         engine.plan.defaultDelay = 900
         engine.plan.cycles = 12

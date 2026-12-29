@@ -43,9 +43,15 @@ struct PreferencesView: View {
                 Label {
                     Text(checking ? engine.t("检查中…", "Checking…") : engine.t("检查更新", "Check for Updates"))
                 } icon: {
-                    Image(systemName: "arrow.2.circlepath")
-                        .rotationEffect(.degrees(checking && !reduceMotion ? 315 : -45))
-                        .animation(checking && !reduceMotion ? .linear(duration: 1).repeatForever(autoreverses: false) : nil, value: checking)
+                    let icon = Image(systemName: "arrow.2.circlepath").rotationEffect(.degrees(-45))
+                    if updateStatus.spinsIcon(reduceMotion: reduceMotion) {
+                        TimelineView(.animation(minimumInterval: 1.0 / 30)) { frame in
+                            let phase = max(0, frame.date.timeIntervalSince(updates.startedAt)).truncatingRemainder(dividingBy: 1)
+                            icon.rotationEffect(.degrees(360 * phase))
+                        }
+                    } else {
+                        icon
+                    }
                 }
             }.buttonStyle(ClickButtonStyle(.outline, height: 32)).disabled(checking)
         }

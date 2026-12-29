@@ -196,6 +196,98 @@ private struct ChoicePopup<Value: Hashable>: NSViewRepresentable {
     }
 }
 
+private struct SelectedSegment: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
+private struct SegmentIndicator: View, Animatable {
+    var rect: CGRect
+
+    var animatableData: CGRect.AnimatableData {
+        get { rect.animatableData }
+        set { rect.animatableData = newValue }
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: rect.height == 28 ? 6 : 8, style: .continuous)
+        shape.fill(ClickerTheme.surface)
+            .overlay(shape.strokeBorder(ClickerTheme.border))
+            .frame(width: rect.width, height: rect.height)
+            .offset(x: rect.minX, y: rect.minY)
+    }
+}
+
+struct SlidingSegments<Value: Hashable, Content: View>: View {
+    let options: [Value]
+    let selection: Value
+    let height: CGFloat
+    var enabled: (Value) -> Bool = { _ in true }
+    let select: (Value) -> Void
+    @ViewBuilder let label: (Value) -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.self) { option in
+                let selected = option == selection
+                Button { select(option) } label: {
+                    label(option)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(selected ? ClickerTheme.accent : Color.primary)
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: height)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .actionCursor()
+                .anchorPreference(key: SelectedSegment.self, value: .bounds) { selected ? $0 : nil }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .disabled(!enabled(option))
+            }
+        }
+        .backgroundPreferenceValue(SelectedSegment.self) { anchor in
+            if let anchor {
+                GeometryReader { track in
+                    SegmentIndicator(rect: track[anchor])
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: selection)
+                }
+            }
+        }
+        .padding(height == 28 ? 2 : 3)
+        .background(ClickerTheme.subtle, in: height == 28 ? ClickerTheme.control : ClickerTheme.panel)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+struct ClickCheckboxStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button {
+            configuration.isOn.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                let box = RoundedRectangle(cornerRadius: 3)
+                box.fill(configuration.isOn ? ClickerTheme.action : ClickerTheme.surface)
+                    .overlay {
+                        if configuration.isOn {
+                            Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
+                        } else {
+                            box.strokeBorder(ClickerTheme.muted)
+                        }
+                    }
+                    .frame(width: 14, height: 14)
+                configuration.label
+            }.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.checkbox)
+        }
+    }
+}
+
 struct SwitchRow: View {
     let title: String
     @Binding var value: Bool

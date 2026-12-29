@@ -20,6 +20,10 @@ struct AppRelease: Decodable {
     enum Status: Equatable {
         case idle, checking, current, preparing, available(String), failed
 
+        func spinsIcon(reduceMotion: Bool) -> Bool {
+            self == .checking && !reduceMotion
+        }
+
         var downloadURL: URL? {
             guard case .available(let version) = self else { return nil }
             return releases.appending(path: "download/v\(version)/\(installer(version))")
@@ -57,6 +61,7 @@ struct AppRelease: Decodable {
 @MainActor
 final class UpdateCheck: ObservableObject {
     @Published private(set) var status: AppRelease.Status
+    private(set) var startedAt = Date()
     private var lastCheck: Date?
     let version: String
 
@@ -68,6 +73,7 @@ final class UpdateCheck: ObservableObject {
     func check(manual: Bool, fetch: (String) async throws -> AppRelease.Status = AppRelease.check) async {
         guard status != .checking else { return }
         if !manual, let lastCheck, Date().timeIntervalSince(lastCheck) < 300 { return }
+        startedAt = Date()
         status = .checking
         do {
             let result = try await fetch(version)

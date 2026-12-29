@@ -159,6 +159,11 @@ final class ClickEngine: ObservableObject {
         return ClickPoint.delayRange.contains(value) ? value : nil
     }
 
+    func matchesRate(_ rate: Int) -> Bool {
+        guard let delay = delay(for: rate) else { return false }
+        return (delay * 100).rounded() == (plan.defaultDelay * 100).rounded()
+    }
+
     func applyDefaults() {
         commitField?()
         guard !running, invalidInputs.isEmpty, plan.isValid else { return }

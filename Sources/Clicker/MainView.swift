@@ -2,6 +2,11 @@ import AppKit
 import SwiftUI
 import ClickerCore
 
+private struct WorkspaceScrolled: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 struct MainView: View {
     static func initialSize(followsPointer: Bool) -> CGSize {
         CGSize(width: 520, height: followsPointer ? 370 : 480)
@@ -21,14 +26,7 @@ struct MainView: View {
     var body: some View {
         ScrollViewReader { proxy in
             VStack(spacing: 16) {
-                HStack(spacing: 2) {
-                    modeButton(false)
-                    modeButton(true)
-                }
-                .padding(3).background(ClickerTheme.subtle, in: ClickerTheme.panel)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(engine.t("点击模式", "Click mode"))
-                .disabled(engine.running)
+                modeSelector
                 if engine.running || (engine.trusted && !engine.needsRecovery) {
                     runCard(proxy)
                 }
@@ -74,6 +72,27 @@ struct MainView: View {
                         }.id("timing")
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: expanded)
                     }.padding(.bottom, 20).padding(.horizontal, 20)
+                    .background {
+                        GeometryReader { content in
+                            Color.clear.preference(key: WorkspaceScrolled.self,
+                                value: content.frame(in: .named("workspace")).minY < -0.5)
+                        }
+                    }
+                }
+                .coordinateSpace(name: "workspace")
+                .overlayPreferenceValue(WorkspaceScrolled.self) { scrolled in
+                    if scrolled {
+                        LinearGradient(colors: [ClickerTheme.canvas, ClickerTheme.canvas.opacity(0)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: 12)
+                            .overlay(alignment: .top) {
+                                LinearGradient(colors: [.black.opacity(0.10), .clear], startPoint: .top, endPoint: .bottom)
+                                    .frame(height: 6)
+                            }
+                            .padding(.horizontal, 20)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
                 }
                 .padding(.horizontal, -20)
                 .onChange(of: engine.selection) { id in
@@ -115,18 +134,17 @@ struct MainView: View {
         } message: { Text(engine.message ?? "") }
     }
 
-    private func modeButton(_ follow: Bool) -> some View {
-        let selected = engine.followsPointer == follow
-        return Button {
-            guard !selected, engine.overlays?.finishEditing() != false else { return }
+    private var modeSelector: some View {
+        SlidingSegments(options: [false, true], selection: engine.followsPointer, height: 32, select: { follow in
+            guard engine.followsPointer != follow, engine.overlays?.finishEditing() != false else { return }
             engine.followsPointer = follow
-        } label: {
+        }) { follow in
             Label(follow ? engine.t("跟随鼠标", "Follow pointer") : engine.t("固定位置", "Fixed targets"),
                   systemImage: follow ? "cursorarrow" : "scope")
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(ClickButtonStyle(selected ? .segment : .ghost))
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(engine.t("点击模式", "Click mode"))
+        .disabled(engine.running)
     }
 
     private var headerActions: some View {
@@ -167,7 +185,7 @@ struct MainView: View {
                     .actionCursor()
                     .disabled(!engine.areaEnabled)
             }
-        }.disabled(engine.running)
+        }.toggleStyle(ClickCheckboxStyle()).disabled(engine.running)
     }
 
     @ViewBuilder private var permission: some View {
@@ -342,21 +360,23 @@ struct MainView: View {
         return custom.isEmpty ? summary : summary + engine.t("将覆盖位置 \(custom) 的自定义值。", " Custom values will be replaced for targets \(custom).")
     }
 
-    private func rateButton(_ rate: Int) -> some View {
-        let preset = [1, 5, 10, 20].first { engine.delay(for: $0) == engine.plan.defaultDelay }
-        let selected = rate == (editingDelay || engine.invalidInputs[.delay] != nil ? 0 : preset ?? 0)
-        return Button {
+    private var rateSelector: some View {
+        let rates = [1, 5, 10, 20, 0]
+        let preset = rates.first(where: engine.matchesRate)
+        let selected = editingDelay || engine.invalidInputs[.delay] != nil ? 0 : preset ?? 0
+        return SlidingSegments(options: rates, selection: selected, height: 28, enabled: { rate in
+            rate == 0 || engine.delay(for: rate) != nil
+        }, select: { rate in
             engine.commitField?()
             editingDelay = rate == 0
             if let delay = engine.delay(for: rate) {
                 engine.invalidInputs[.delay] = nil
                 engine.plan.defaultDelay = delay
             }
-        } label: {
+        }) { rate in
             Text(rate == 0 ? engine.t("自定义", "Custom") : String(rate)).fixedSize().frame(minWidth: rate == 0 ? 50 : 24)
-        }.buttonStyle(ClickButtonStyle(selected ? .segment : .ghost, height: 28))
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .disabled(rate != 0 && engine.delay(for: rate) == nil)
+        }
+        .accessibilityLabel(engine.t("点击速度", "Click speed"))
     }
 
     private var timing: some View {
@@ -375,11 +395,7 @@ struct MainView: View {
                     }
                 }
                 Spacer()
-                HStack(spacing: 2) {
-                    ForEach([1, 5, 10, 20, 0], id: \.self) { rate in
-                        rateButton(rate)
-                    }
-                }.padding(2).background(ClickerTheme.subtle, in: ClickerTheme.control)
+                rateSelector
             }
             NumberRow(field: .delay, title: engine.t("点击前延迟", "Delay before click"), value: $engine.plan.defaultDelay, unit: "ms", range: ClickPoint.delayRange, workspace: engine)
                 .focused($editingDelay)

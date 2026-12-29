@@ -6,6 +6,24 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.10.3] - 2026-12-30
+
+### 改进
+
+- 修复：手动输入的延迟与按住时间符合预设速度时，仍可能显示为自定义。
+- 优化：滚动工作台时，内容在顶部渐隐，轻微阴影提示上方还有内容。
+- 优化：切换点击模式或速度预设时，选中背景会滑到对应选项。
+- 修复：检查更新结束后，刷新图标仍旋转或反复点击后越转越快。
+- 优化：跟随鼠标模式的复选框选中时统一使用主题绿色。
+
+### Changes
+
+- Fixed: Manually entered delay and hold times matching a speed preset could still appear as Custom.
+- Improved: Workspace content fades at the top as you scroll, with a subtle shadow to indicate more content above.
+- Improved: The selection indicator slides to the selected click mode or speed preset.
+- Fixed: The refresh icon could keep spinning or speed up after repeated update checks.
+- Improved: Selected checkboxes in Follow Pointer now use the app’s green accent.
+
 ## [1.10.2] - 2026-12-30
 
 ### 改进

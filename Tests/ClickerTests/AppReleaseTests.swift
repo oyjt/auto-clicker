@@ -35,6 +35,22 @@ final class AppReleaseTests: XCTestCase {
         XCTAssertEqual(offline.status, .available("1.10.3"))
     }
 
+    @MainActor
+    func testRefreshIconOnlySpinsDuringAnActiveCheck() async {
+        let updates = UpdateCheck()
+        for result in [AppRelease.Status.current, .current, .preparing, .failed, .available("1.10.3")] {
+            await updates.check(manual: true) { _ in
+                XCTAssertTrue(updates.status.spinsIcon(reduceMotion: false))
+                XCTAssertFalse(updates.status.spinsIcon(reduceMotion: true))
+                await updates.check(manual: true) { _ in XCTFail("Concurrent check"); return .current }
+                if result == .failed { throw URLError(.timedOut) }
+                return result
+            }
+            XCTAssertEqual(updates.status, result)
+            XCTAssertFalse(updates.status.spinsIcon(reduceMotion: false))
+        }
+    }
+
     func testOfflineUpgradeHistory() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

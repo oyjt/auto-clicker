@@ -59,6 +59,43 @@ final class CursorRegionTests: XCTestCase {
         }
     }
 
+    @MainActor func testIndicatorMovesAndWidensForCustomSpeed() throws {
+        _ = NSApplication.shared
+        for selection in [1, 0] {
+            let segments = SlidingSegments(options: [1, 0], selection: selection, height: 28,
+                                           select: { _ in }) { rate in
+                Color.clear.frame(width: rate == 0 ? 50 : 24, height: 12)
+            }
+            let host = NSHostingView(rootView: segments)
+            let window = NSWindow(contentRect: CGRect(origin: .zero, size: host.fittingSize),
+                                  styleMask: .borderless, backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: .aqua)
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let scale = bitmap.pixelsWide / 112
+            let samples = try [10, 50, 100].map { x in
+                try XCTUnwrap(bitmap.colorAt(x: x * scale, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB)).redComponent
+            }
+            XCTAssertEqual(samples.map { $0 > 0.98 }, [selection == 1, selection == 0, selection == 0], "\(samples)")
+        }
+    }
+
+    @MainActor func testSpeedSegmentsRespectDisabledRatesAndCustomWidth() {
+        _ = NSApplication.shared
+        let host = NSHostingView(rootView: SlidingSegments(options: [1, 20, 0], selection: 1, height: 28,
+            enabled: { $0 != 20 }, select: { _ in }) { rate in
+                Text(rate == 0 ? "Custom" : String(rate)).frame(width: rate == 0 ? 50 : 24)
+            })
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 240, height: 40),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let active = regions(host).filter { $0.cursor === NSCursor.pointingHand }
+        XCTAssertEqual(active.map { $0.bounds.width }.sorted(), [40, 66])
+    }
+
     @MainActor func testTargetActionsShareCursorSizeAndSpacing() throws {
         _ = NSApplication.shared
         let suite = UUID().uuidString
