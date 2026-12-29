@@ -10,6 +10,30 @@ struct PreferencesView: View {
     @State private var monitor: Any?
     @State private var error: String?
 
+    @State private var checking = false
+    @State private var updateMessage: String?
+    @State private var releases = URL(string: "https://github.com/oyjt/auto-clicker/releases")!
+
+    private func checkForUpdates() async {
+        checking = true
+        defer { checking = false }
+        updateMessage = nil
+        releases = URL(string: "https://github.com/oyjt/auto-clicker/releases")!
+        do {
+            switch try await AppRelease.check(current: version) {
+            case .current:
+                updateMessage = engine.t("已是最新版本", "Up to date")
+            case .preparing:
+                updateMessage = engine.t("新版安装包正在准备中，请稍后再试。", "New release pending. Try again later.")
+            case .available(let latest):
+                releases.append(path: "tag/v\(latest)")
+                updateMessage = engine.t("发现新版本 \(latest)，可前往 GitHub 下载。", "Version \(latest) is available on GitHub.")
+            }
+        } catch {
+            updateMessage = engine.t("检查失败，请稍后重试或前往 GitHub 查看。", "Check failed. Try again later or visit GitHub.")
+        }
+    }
+
     private func stopRecording() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
@@ -141,9 +165,14 @@ struct PreferencesView: View {
                         Text(engine.appName)
                         Spacer()
                         Text(version).foregroundStyle(.secondary)
+                        Button(checking ? engine.t("检查中…", "Checking…") : engine.t("检查更新", "Check for Updates")) {
+                            Task { await checkForUpdates() }
+                        }.buttonStyle(ClickButtonStyle(.outline, height: 28)).disabled(checking)
                     }.frame(minHeight: 46)
                     Divider()
-                    let releases = URL(string: "https://github.com/oyjt/auto-clicker/releases")!
+                    if let updateMessage {
+                        Text(updateMessage).foregroundStyle(.secondary)
+                    }
                     Link(destination: releases) {
                         HStack(spacing: 4) {
                             Text(engine.t("在 GitHub 查看版本", "Releases on GitHub")).underline(hoveringReleases)

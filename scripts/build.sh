@@ -31,6 +31,11 @@ for language in zh-Hans en; do
     mkdir -p "$APP/Contents/Resources/$language.lproj"
     cp "Resources/$language.lproj/InfoPlist.strings" "$APP/Contents/Resources/$language.lproj/InfoPlist.strings"
 done
-codesign --force --sign - --identifier local.autoclicker.mac "$APP"
+if [[ -n "${DEVELOPER_ID:-}" ]]; then
+    [[ "$DEVELOPER_ID" == "Developer ID Application: "* ]] || { echo "Expected a Developer ID Application identity." >&2; exit 1; }
+    codesign --force --options runtime --timestamp --sign "$DEVELOPER_ID" "$APP"
+else
+    codesign --force --sign - --identifier local.autoclicker.mac "$APP"
+fi
 codesign --verify --strict "$APP"
 echo "$PWD/$APP"

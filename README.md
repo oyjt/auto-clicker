@@ -21,7 +21,7 @@ Supports macOS 13 or later on Apple Silicon and Intel Macs.
   progress when pausing, or stop and reset when finished.
 - **Fit your desktop:** multiple displays, movable floating controls, and light or
   dark appearance.
-- **Keep it local:** no account, network connection or telemetry. Settings stay on your Mac.
+- **Keep it local:** clicking works offline, without accounts or telemetry. Manual update checks contact GitHub. Settings stay on your Mac.
 
 ## Install
 
@@ -33,7 +33,7 @@ Supports macOS 13 or later on Apple Silicon and Intel Macs.
    If missing, drag the app from the floating guide into the list or click **+** to add it. Confirm any macOS prompts.
    Screen Recording permission is not required.
 
-The app is not yet notarized by Apple, so macOS may block the first launch.
+macOS may block builds without Apple notarization on first launch.
 If you trust the download, follow [Apple's instructions for opening the app](https://support.apple.com/en-us/102445).
 
 ## Get started
@@ -128,8 +128,7 @@ the paused plan; changing appearance, language or marker visibility does not.
 display-layout changes or loss of Accessibility permission. Clicks inside the
 floating toolbar are skipped to keep its controls accessible.
 
-**How do I update?** Download the newer DMG from Releases, quit the app, and replace
-the copy in Applications. There is no in-app updater. Verify displays and positions before starting.
+**How do I update?** Choose Settings → About → Check for Updates. Follow the GitHub link to download the DMG, quit the app, and replace the copy in Applications. Verify displays and positions before starting.
 
 <details>
 <summary>Verify a download</summary>

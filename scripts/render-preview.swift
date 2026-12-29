@@ -103,7 +103,7 @@ struct Preview {
             let size: CGSize
             switch page {
             case "narrow": size = MainView.minimumSize
-            case "settings": size = CGSize(width: 500, height: 600)
+            case "settings": size = CGSize(width: 500, height: 820)
             case "timing": size = CGSize(width: 520, height: engine.invalidInputs.isEmpty ? 740 : 780)
             default: size = MainView.initialSize(followsPointer: engine.followsPointer)
             }

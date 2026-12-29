@@ -110,10 +110,32 @@ release process instead.
 
 ## Signing and manual checks
 
-The package uses an ad-hoc signature. Developer ID signing and Apple notarization
-are not configured and no Apple credentials are needed. Gatekeeper may block a
-downloaded build; see [Apple's guidance](https://support.apple.com/en-us/102445).
-Do not commit private keys or certificates.
+Local test builds and the default GitHub workflow use ad-hoc signing. For a
+notarized release, use the local workflow below **before publishing**. Set the
+GitHub Actions repository variable `LOCAL_NOTARIZED_RELEASE` to `true` to skip
+the ad-hoc upload job. Keep it set while distributing notarized builds.
+
+Install a Developer ID Application certificate with its private key in Keychain.
+Use the exact identity shown by the first command. Store credentials interactively
+once using an Apple ID, app-specific password and team ID. Never commit credentials.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+security find-identity -v -p codesigning
+xcrun notarytool store-credentials AutoClicker
+version=1.9.0  # replace with the documented release version
+DEVELOPER_ID="Developer ID Application: Your Name (TEAMID)" \
+NOTARY_PROFILE=AutoClicker ./scripts/package-dmg.sh "$version"
+```
+
+The script signs the hardened app and DMG with secure timestamps, submits the
+DMG including its app to Apple, waits, staples the ticket to the DMG, checks
+Gatekeeper and computes the final checksum. Stop on any failure. For rejection
+details use `xcrun notarytool log SUBMISSION_ID --keychain-profile AutoClicker`.
+After a successful run, attach the three matching files from `build/notarized/`
+to a draft release for the tested commit. Use the Markdown attachment as the
+release body. Verify the files before publishing. Never mix in assets from
+the parent build directory.
 
 Before distributing, install the DMG on a Mac and verify Accessibility approval,
 global shortcuts, pause/resume, multi-display positioning and actual mouse clicks

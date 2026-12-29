@@ -6,6 +6,14 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### 改进
+
+- 在设置的「关于」中手动检查更新，新版安装包就绪后可前往 GitHub 下载。
+
+### Changes
+
+- Check for updates under About in Settings and open GitHub once the new installer is ready.
+
 ## [1.9.0] - 2026-12-28
 
 ### 改进
