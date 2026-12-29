@@ -24,6 +24,7 @@ for pixels in 16 32 128 256 512; do
     sips -z "$double" "$double" Resources/AppIcon.png --out "build/AppIcon.iconset/icon_${pixels}x${pixels}@2x.png" >/dev/null
 done
 python3 scripts/pack-icon.py build/AppIcon.iconset "$APP/Contents/Resources/AppIcon.icns"
+cp CHANGELOG.md "$APP/Contents/Resources/CHANGELOG.md"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$APP/Contents/Info.plist"

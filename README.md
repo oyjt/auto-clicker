@@ -21,7 +21,7 @@ Supports macOS 13 or later on Apple Silicon and Intel Macs.
   progress when pausing, or stop and reset when finished.
 - **Fit your desktop:** multiple displays, movable floating controls, and light or
   dark appearance.
-- **Keep it local:** clicking works offline, without accounts or telemetry. Manual update checks contact GitHub. Settings stay on your Mac.
+- **Keep it local:** clicking works offline, without accounts or telemetry. Update checks contact GitHub when About becomes visible or you check manually. Settings stay on your Mac.
 
 ## Install
 
@@ -128,7 +128,7 @@ the paused plan; changing appearance, language or marker visibility does not.
 display-layout changes or loss of Accessibility permission. Clicks inside the
 floating toolbar are skipped to keep its controls accessible.
 
-**How do I update?** Choose Settings → About → Check for Updates. Follow the GitHub link to download the DMG, quit the app, and replace the copy in Applications. Verify displays and positions before starting.
+**How do I update?** Scroll to About in Settings for an automatic check. Results are reused for five minutes. Click Check for Updates to refresh immediately. When an update is available, click Download to get the DMG in your browser, quit the app, and replace the copy in Applications. Release notes appear offline on first launch after upgrading. Verify displays and positions before starting.
 
 <details>
 <summary>Verify a download</summary>

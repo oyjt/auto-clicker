@@ -4,33 +4,84 @@ import ClickerCore
 
 struct PreferencesView: View {
     @ObservedObject var engine: ClickEngine
-    var version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+    @ObservedObject var updates: UpdateCheck
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var updateStatus: AppRelease.Status { updates.status }
     @State private var hoveringReleases = false
     @State private var capture: Bool?
     @State private var monitor: Any?
     @State private var error: String?
 
-    @State private var checking = false
-    @State private var updateMessage: String?
-    @State private var releases = URL(string: "https://github.com/oyjt/auto-clicker/releases")!
 
-    private func checkForUpdates() async {
-        checking = true
-        defer { checking = false }
-        updateMessage = nil
-        releases = URL(string: "https://github.com/oyjt/auto-clicker/releases")!
-        do {
-            switch try await AppRelease.check(current: version) {
-            case .current:
-                updateMessage = engine.t("已是最新版本", "Up to date")
-            case .preparing:
-                updateMessage = engine.t("新版安装包正在准备中，请稍后再试。", "New release pending. Try again later.")
-            case .available(let latest):
-                releases.append(path: "tag/v\(latest)")
-                updateMessage = engine.t("发现新版本 \(latest)，可前往 GitHub 下载。", "Version \(latest) is available on GitHub.")
+    private var releases: URL {
+        if case .available(let latest) = updateStatus {
+            return AppRelease.releases.appending(path: "tag/v\(latest)")
+        }
+        return AppRelease.releases
+    }
+
+    private var updateMessage: String? {
+        switch updateStatus {
+        case .current: return engine.t("已是最新版本", "Up to date")
+        case .preparing: return engine.t("新版安装包正在准备中，请稍后再试。", "New release pending. Try again later.")
+        case .failed: return engine.t("检查失败，请稍后重试或前往 GitHub 查看。", "Check failed. Try again later or visit GitHub.")
+        case .available(let version): return engine.t("发现新版本 v\(version)", "New version available: v\(version)")
+        case .idle, .checking: return nil
+        }
+    }
+
+    @ViewBuilder private var updateButton: some View {
+        if case .available(let latest) = updateStatus, let url = updateStatus.downloadURL {
+            Link(destination: url) {
+                Label(engine.t("下载 v\(latest)", "Download v\(latest)"), systemImage: "arrow.down.to.line")
+            }.buttonStyle(ClickButtonStyle(.primary, height: 32))
+        } else {
+            let checking = updateStatus == .checking
+            Button {
+                Task { await updates.check(manual: true) }
+            } label: {
+                Label {
+                    Text(checking ? engine.t("检查中…", "Checking…") : engine.t("检查更新", "Check for Updates"))
+                } icon: {
+                    Image(systemName: "arrow.2.circlepath")
+                        .rotationEffect(.degrees(checking && !reduceMotion ? 315 : -45))
+                        .animation(checking && !reduceMotion ? .linear(duration: 1).repeatForever(autoreverses: false) : nil, value: checking)
+                }
+            }.buttonStyle(ClickButtonStyle(.outline, height: 32)).disabled(checking)
+        }
+    }
+
+    private var about: some View {
+        section(engine.t("关于", "About")) {
+            HStack(spacing: 12) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(engine.appName).font(.system(size: 15, weight: .semibold))
+                    Text(engine.t("版本 v\(updates.version)", "Version v\(updates.version)")).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                updateButton
+            }.padding(.vertical, 14)
+            if let updateMessage {
+                Divider()
+                ViewThatFits(in: .horizontal) {
+                    HStack { Text(updateMessage); Spacer(); notesLink }
+                    VStack(alignment: .leading, spacing: 8) { Text(updateMessage); notesLink }
+                }.padding(.vertical, 14)
             }
-        } catch {
-            updateMessage = engine.t("检查失败，请稍后重试或前往 GitHub 查看。", "Check failed. Try again later or visit GitHub.")
+        }
+    }
+
+    @ViewBuilder private var notesLink: some View {
+        if updateStatus != .current {
+            Link(destination: releases) {
+                HStack(spacing: 4) {
+                    Text(updateStatus.downloadURL == nil ? engine.t("在 GitHub 查看版本", "Releases on GitHub") : engine.t("查看更新说明", "Release Notes"))
+                        .underline(hoveringReleases)
+                    Image(systemName: "arrow.up.right").font(.caption)
+                }.foregroundStyle(ClickerTheme.accent).contentShape(Rectangle())
+            }.actionCursor().onHover { hoveringReleases = $0 }.help(releases.absoluteString)
         }
     }
 
@@ -106,6 +157,17 @@ struct PreferencesView: View {
     }
 
     var body: some View {
+        GeometryReader { viewport in
+            settings(viewport: viewport.size)
+        }.background(ClickerTheme.canvas).tint(ClickerTheme.accent).frame(minWidth: 460, minHeight: 440)
+            .background(PermissionWindow(engine: engine))
+            .onDisappear { stopRecording() }
+            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+                if capture != nil { error = nil; stopRecording() }
+            }
+    }
+
+    private func settings(viewport: CGSize) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 section(engine.t("通用", "General")) {
@@ -159,37 +221,18 @@ struct PreferencesView: View {
                     Divider()
                     InstallationHelp(engine: engine).padding(.vertical, 10)
                 }
-                section(engine.t("关于", "About")) {
-                    HStack {
-                        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 32, height: 32)
-                        Text(engine.appName)
-                        Spacer()
-                        Text(version).foregroundStyle(.secondary)
-                        Button(checking ? engine.t("检查中…", "Checking…") : engine.t("检查更新", "Check for Updates")) {
-                            Task { await checkForUpdates() }
-                        }.buttonStyle(ClickButtonStyle(.outline, height: 28)).disabled(checking)
-                    }.frame(minHeight: 46)
-                    Divider()
-                    if let updateMessage {
-                        Text(updateMessage).foregroundStyle(.secondary)
+                about.background {
+                    GeometryReader { frame in
+                        let visible = frame.frame(in: .named("settings")).intersects(CGRect(origin: .zero, size: viewport))
+                        Color.clear.task(id: visible) {
+                            if visible && AppRelease.current != nil {
+                                Task { await updates.check(manual: false) }
+                            }
+                        }
                     }
-                    Link(destination: releases) {
-                        HStack(spacing: 4) {
-                            Text(engine.t("在 GitHub 查看版本", "Releases on GitHub")).underline(hoveringReleases)
-                            Image(systemName: "arrow.up.right").font(.caption)
-                        }.foregroundStyle(ClickerTheme.accent)
-                            .contentShape(Rectangle())
-                    }
-                    .actionCursor().onHover { hoveringReleases = $0 }.help(releases.absoluteString)
-                    .frame(minHeight: 46)
                 }
             }.padding(20)
-        }.background(ClickerTheme.canvas).tint(ClickerTheme.accent).frame(minWidth: 460, minHeight: 440)
-            .background(PermissionWindow(engine: engine))
-            .onDisappear { stopRecording() }
-            .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
-                if capture != nil { error = nil; stopRecording() }
-            }
+        }.coordinateSpace(name: "settings")
     }
 }
 

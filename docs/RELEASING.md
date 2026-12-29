@@ -45,6 +45,10 @@ From 1.5.0 onward, the extractor requires both headings in this order, matching
 bullet counts and text in each language. Review translations for equivalent
 meaning. Earlier versions retain their original format.
 
+The app reads the bundled changelog offline. Keep newest versions first and
+use one line per item. From 1.10.2, start new bullets with `新增：`, `优化：` or `修复：` and
+the matching `Added: `, `Improved: ` or `Fixed: ` for the update sheet badges.
+
 Use exactly one nonempty section per version. Version numbers use three numeric
 components (`X.Y.Z`); tags add a `v` prefix (`vX.Y.Z`). Suffixes such as `-beta.1`
 are not currently supported. GitHub's pre-release checkbox is supported with a

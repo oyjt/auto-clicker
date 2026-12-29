@@ -25,6 +25,14 @@ class ReleaseNotesTests(unittest.TestCase):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 module.release_notes(header + body, "1.5.0")
 
+    def test_update_categories(self):
+        notes = "## [1.10.2]\n### 改进\n- 修复：窗口布局。\n### Changes\n- Fixed: Window layout.\n"
+        self.assertEqual(module.release_notes(notes, "1.10.2"), notes)
+        for bad in [notes.replace("Fixed", "Added"), notes.replace("修复：", ""),
+                    notes.replace("窗口布局。", "Layout"), notes.replace("Window layout.", "")]:
+            with self.assertRaises(ValueError):
+                module.release_notes(bad, "1.10.2")
+
     def test_rejects_invalid_missing_empty_and_duplicate_versions(self):
         for changelog, version in [
             ("## [1.2.3]\n- Change", "v1.2.3"),

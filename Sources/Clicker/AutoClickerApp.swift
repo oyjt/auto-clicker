@@ -6,12 +6,20 @@ import SwiftUI
 struct AutoClickerApp: App {
     private let initialSize = MainView.initialSize(followsPointer: UserDefaults.standard.bool(forKey: "follow"))
     @StateObject private var engine = ClickEngine()
+    @StateObject private var updates = UpdateCheck()
+    @State private var upgrade: Upgrade?
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
     var body: some Scene {
         Window(engine.appName, id: "main") {
             MainView(engine: engine)
-                .onAppear { delegate.configure(engine) }
+                .onAppear {
+                    delegate.configure(engine)
+                    if let version = AppRelease.current, upgrade == nil {
+                        upgrade = Upgrade.onLaunch(current: version, hadSavedPlan: engine.hadSavedPlan, english: engine.isEnglish)
+                    }
+                }
+                .sheet(item: $upgrade) { UpgradeView(engine: engine, upgrade: $0) }
                 .onExitCommand { if engine.running { engine.stop() } }
                 .onDeleteCommand {
                     guard !engine.followsPointer, !(NSApp.keyWindow?.firstResponder is NSTextView) else { return }
@@ -42,7 +50,7 @@ struct AutoClickerApp: App {
             }
         }
         Window(engine.t("应用设置", "Settings"), id: "preferences") {
-            PreferencesView(engine: engine)
+            PreferencesView(engine: engine, updates: updates)
         }.defaultSize(width: 500, height: 600)
     }
 }

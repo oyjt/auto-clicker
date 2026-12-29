@@ -6,6 +6,22 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.10.2] - 2026-12-30
+
+### 改进
+
+- 新增：在设置中滚动到「关于」时自动检查更新。
+- 新增：发现新版后，点击下载按钮即可获取安装包。
+- 新增：升级后首次打开应用，可离线查看更新内容。
+- 优化：调整版本号和按钮位置，让更新状态更清晰。
+
+### Changes
+
+- Added: Check for updates when About comes into view in Settings.
+- Added: Download the installer directly when an update is available.
+- Added: Read what’s new offline on first launch after an upgrade.
+- Improved: See the current version and update status more clearly in About.
+
 ## [1.10.1] - 2026-12-30
 
 ### 改进

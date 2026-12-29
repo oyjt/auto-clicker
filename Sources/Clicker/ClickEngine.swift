@@ -319,6 +319,7 @@ final class ClickEngine: ObservableObject {
         }
     }
     private let defaults: UserDefaults
+    let hadSavedPlan: Bool
     private let storageKey = "clicker.plan.v2"
     @Published var displays = Display.connected
     @Published private(set) var needsRecovery = false
@@ -327,6 +328,7 @@ final class ClickEngine: ObservableObject {
         self.defaults = defaults
         self.monitorPermissions = monitorPermissions
         let existing = defaults.object(forKey: storageKey)
+        hadSavedPlan = existing != nil
         if let data = existing as? Data,
            let stored = try? JSONDecoder().decode(ClickPlan.self, from: data), stored.isValid {
             plan = stored

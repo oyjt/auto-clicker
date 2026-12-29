@@ -23,6 +23,11 @@ struct Preview {
         let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let icon = NSImage(contentsOfFile: "Resources/AppIcon.png") { NSApp.applicationIconImage = icon }
+        let notes = try String(contentsOfFile: "CHANGELOG.md", encoding: .utf8)
+        let versions = notes.components(separatedBy: "\n## [").dropFirst()
+            .map { String($0.prefix { $0 != "]" }) }.filter { $0 != "Unreleased" }
+        guard versions.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
+        let latest = versions[0], previous = versions[1]
         for (name, page, appearance, language) in [
             ("permission-light-zh", "workspace", AppearanceMode.light, AppLanguage.zh),
             ("permission-help-zh", "workspace", .light, .zh),
@@ -46,6 +51,10 @@ struct Preview {
             ("workspace-running-en", "workspace", .dark, .en),
             ("workspace-paused-dark-zh", "workspace", .dark, .zh),
             ("workspace-paused-zh", "workspace", .light, .zh),
+            ("upgrade-dark-en", "upgrade", .dark, .en),
+            ("upgrade-light-zh", "upgrade", .light, .zh),
+            ("settings-update-dark-en", "settings", .dark, .en),
+            ("settings-update-light-zh", "settings", .light, .zh),
             ("settings-dark-en", "settings", .dark, .en),
             ("timing-light-en", "timing", .light, .en),
             ("settings-light-zh", "settings", .light, .zh),
@@ -98,12 +107,25 @@ struct Preview {
             engine.completedClicks = engine.paused ? 12 : 0
             engine.completedCycles = engine.paused ? 6 : 0
             engine.invalidInputs = name.hasPrefix("timing-invalid") ? [.delay: "0", .duration: "0"] : [:]
-            let view = NSHostingView(rootView: page == "settings" ? AnyView(PreferencesView(engine: engine, version: Bundle(path: "build/自动点击器.app")?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")) : AnyView(MainView(engine: engine, expanded: page == "timing", help: name.contains("permission-help"),
-                installationURL: URL(fileURLWithPath: "/Applications/自动点击器.app"))))
+            let update = name.hasPrefix("settings-update")
+            let content: AnyView
+            if page == "upgrade" {
+                guard let upgrade = Upgrade(current: latest, previous: previous, english: engine.isEnglish, notes: notes)
+                else { throw CocoaError(.fileReadCorruptFile) }
+                content = AnyView(UpgradeView(engine: engine, upgrade: upgrade))
+            } else if page == "settings" {
+                let updates = UpdateCheck(version: update ? previous : latest, status: update ? .available(latest) : .idle)
+                content = AnyView(PreferencesView(engine: engine, updates: updates))
+            } else {
+                content = AnyView(MainView(engine: engine, expanded: page == "timing", help: name.contains("permission-help"),
+                    installationURL: URL(fileURLWithPath: "/Applications/自动点击器.app")))
+            }
+            let view = NSHostingView(rootView: content)
             let size: CGSize
             switch page {
             case "narrow": size = MainView.minimumSize
-            case "settings": size = CGSize(width: 500, height: 820)
+            case "upgrade": size = view.fittingSize
+            case "settings": size = CGSize(width: 500, height: update ? 846 : 800)
             case "timing": size = CGSize(width: 520, height: engine.invalidInputs.isEmpty ? 740 : 780)
             default: size = MainView.initialSize(followsPointer: engine.followsPointer)
             }

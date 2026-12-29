@@ -15,17 +15,24 @@ def release_notes(changelog, version):
     notes = matches[0]
     if not any(line.strip() and not line.startswith("#") for line in notes.splitlines()[1:]):
         raise ValueError(f"CHANGELOG.md has no release notes for {version}.")
-    if tuple(map(int, version.split("."))) >= (1, 5, 0):
+    number = tuple(map(int, version.split(".")))
+    if number >= (1, 5, 0):
         sections = re.split(r"^### (.+)$", notes, flags=re.MULTILINE)
         if sections[1::2] != ["改进", "Changes"]:
             raise ValueError(f"{version} needs ### 改进 followed by ### Changes.")
         zh, en = [re.findall(r"^- (.*)$", body, re.MULTILINE) for body in sections[2::2]]
         if not zh or len(zh) != len(en):
             raise ValueError(f"{version} needs matching Chinese and English bullet lists.")
-        if any(not re.search(r"[\u4e00-\u9fff]", line) for line in zh) or any(
-            not re.search(r"[A-Za-z]", line) or re.search(r"[\u4e00-\u9fff]", line) for line in en
-        ):
-            raise ValueError(f"Check the language of each release note for {version}.")
+        categories = {"新增": "Added", "优化": "Improved", "修复": "Fixed"}
+        for chinese, english in zip(zh, en):
+            if number >= (1, 10, 2):
+                kind, _, chinese = chinese.partition("：")
+                label, _, english = english.partition(": ")
+                if categories.get(kind) != label:
+                    raise ValueError(f"Check the bilingual categories for {version}.")
+            if (not re.search(r"[\u4e00-\u9fff]", chinese) or not re.search(r"[A-Za-z]", english)
+                    or re.search(r"[\u4e00-\u9fff]", english)):
+                raise ValueError(f"Check the language of each release note for {version}.")
     return notes + "\n"
 
 
