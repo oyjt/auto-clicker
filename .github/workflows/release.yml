@@ -37,6 +37,15 @@ jobs:
           swift test --disable-sandbox --cache-path .build/cache \
             --config-path .build/config --security-path .build/security
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install DMG packaging tool
+        run: |
+          python3 -m venv .build/dmg-tools
+          .build/dmg-tools/bin/pip install dmgbuild==2.0.0
+
       - name: Build universal DMG
         env:
           APP_BUILD_NUMBER: ${{ github.run_number }}

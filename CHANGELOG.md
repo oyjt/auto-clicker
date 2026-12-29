@@ -6,6 +6,16 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-30
+
+### 改进
+
+- 安装窗口采用淡绿色背景和更大的图标，新增拖拽箭头和中英文安装提示。
+
+### Changes
+
+- The installer now uses a soft green background, larger icons, a drag arrow and installation instructions in Chinese and English.
+
 ## [1.10.0] - 2026-12-30
 
 ### 改进

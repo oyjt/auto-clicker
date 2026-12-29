@@ -20,13 +20,9 @@ lipo "$APP/Contents/MacOS/AutoClicker" -verify_arch arm64 x86_64
 
 STAGING="$(mktemp -d "$PWD/build/dmg.XXXXXX")"
 trap 'rm -rf "$STAGING"' EXIT
-mkdir "$STAGING/image"
-ditto "$APP" "$STAGING/image/自动点击器.app"
-ln -s /Applications "$STAGING/image/Applications"
 NAME="AutoClicker-$VERSION-universal.dmg"
 DMG="$STAGING/$NAME"
-hdiutil create -volname "Auto Clicker $VERSION" -srcfolder "$STAGING/image" \
-    -format UDZO -ov "$DMG"
+.build/dmg-tools/bin/dmgbuild -s scripts/dmg-settings.py "Auto Clicker $VERSION" "$DMG"
 if [[ -n "${NOTARY_PROFILE:-}" ]]; then
     codesign --force --timestamp --sign "$DEVELOPER_ID" "$DMG"
     xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait

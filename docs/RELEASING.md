@@ -50,6 +50,20 @@ components (`X.Y.Z`); tags add a `v` prefix (`vX.Y.Z`). Suffixes such as `-beta.
 are not currently supported. GitHub's pre-release checkbox is supported with a
 numeric version tag. The initial `1.0.0` entry is prepared for the first release.
 
+## DMG layout
+
+Install the packaging tool once per checkout with Python 3.11 or later.
+It writes Finder metadata without launching Finder and is not bundled with the app.
+
+```sh
+python3 -m venv .build/dmg-tools
+.build/dmg-tools/bin/pip install dmgbuild==2.0.0
+```
+
+Keep the icon centers in `scripts/dmg-settings.py` aligned with the arrow in
+`Resources/DMGBackground.tiff` (560 × 307 pt, standard and Retina scales).
+Mount the image and check that Applications links to `/Applications`.
+
 ## Publish a release
 
 1. Update and commit `CHANGELOG.md`. For local builds to show the same version,
