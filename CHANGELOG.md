@@ -6,6 +6,16 @@ Release tags use `vX.Y.Z`; see [the release guide](docs/RELEASING.md).
 
 ## [Unreleased]
 
+## [1.10.4] - 2026-12-30
+
+### 改进
+
+- 优化：外观设置与点击模式、速度预设使用相同的分段滑块，切换时选中背景平滑移动。
+
+### Changes
+
+- Improved: The appearance selector now uses the same sliding indicator as click mode and speed presets.
+
 ## [1.10.3] - 2026-12-30
 
 ### 改进

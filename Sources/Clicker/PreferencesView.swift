@@ -145,12 +145,12 @@ struct PreferencesView: View {
         }.disabled(engine.running)
     }
 
-    private func appearanceButton(_ mode: AppearanceMode, _ title: String) -> some View {
-        let selected = engine.appearance == mode
-        return Button { engine.appearance = mode } label: {
-            Text(title).frame(minWidth: 52)
-        }.buttonStyle(ClickButtonStyle(selected ? .segment : .ghost, height: 28))
-            .accessibilityAddTraits(selected ? .isSelected : [])
+    private func appearanceTitle(_ mode: AppearanceMode) -> String {
+        switch mode {
+        case .system: return engine.t("跟随系统", "System")
+        case .light: return engine.t("浅色", "Light")
+        case .dark: return engine.t("深色", "Dark")
+        }
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
@@ -180,11 +180,11 @@ struct PreferencesView: View {
                     HStack {
                         Text(engine.t("外观", "Appearance"))
                         Spacer()
-                        HStack(spacing: 2) {
-                            appearanceButton(.system, engine.t("跟随系统", "System"))
-                            appearanceButton(.light, engine.t("浅色", "Light"))
-                            appearanceButton(.dark, engine.t("深色", "Dark"))
-                        }.padding(2).background(ClickerTheme.subtle, in: ClickerTheme.control)
+                        SlidingSegments(options: AppearanceMode.allCases, selection: engine.appearance,
+                                        height: 28, select: { engine.appearance = $0 }) { mode in
+                            Text(appearanceTitle(mode)).fixedSize().frame(minWidth: 52)
+                        }
+                        .accessibilityLabel(engine.t("外观", "Appearance"))
                     }.frame(minHeight: 46)
                     Divider()
                     ChoiceMenu(title: engine.t("语言", "Language"), selection: $engine.language,
